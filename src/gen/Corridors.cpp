@@ -12,6 +12,7 @@ namespace {
 // Dijkstra over (cell, direction): the direction allows a cost on each turn.
 std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise)
 {
+    const bool maze = d.seed.algorithm == Algorithm::PrimMaze;
     const auto cellCost = [&](int x, int y) {
         const int room = d.roomAt(x, y);
         if (room == from.id || room == to.id)
@@ -20,7 +21,7 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
             return 60; // crossing a third room is a last resort
         if (d.at(x, y) == Cell::Corridor)
             return 6; // share existing corridors
-        int cost = 10;
+        int cost = maze ? 400 : 10; // walk the maze rather than break its walls
         if (winding)
             cost += static_cast<int>(hashCell(x / 2, y / 2, noise) % 30u);
         // Do not run along room walls, it would knock them down.
@@ -44,7 +45,7 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
         best[static_cast<std::size_t>(state(from.center, dir))] = 0;
         queue.push({0, state(from.center, dir)});
     }
-    const int turnCost = winding ? 4 : 25;
+    const int turnCost = maze ? 0 : winding ? 4 : 25;
     while (!queue.empty()) {
         const auto [cost, s] = queue.top();
         queue.pop();
@@ -78,8 +79,13 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
 
 void carveCorridor(Dungeon& d, const Corridor& c, bool natural)
 {
-    const int lo = -(c.width - 1) / 2, hi = c.width / 2;
+    std::vector<Point> dig;
     for (const Point p : c.path)
+        // A maze already has its passages: only the walls in the way are opened.
+        if (d.seed.algorithm != Algorithm::PrimMaze || !d.isFloor(p.x, p.y))
+            dig.push_back(p);
+    const int lo = -(c.width - 1) / 2, hi = c.width / 2;
+    for (const Point p : dig)
         for (int y = p.y + lo; y <= p.y + hi; ++y)
             for (int x = p.x + lo; x <= p.x + hi; ++x) {
                 // Inside rooms the walls stay as they are: only the cell
@@ -98,13 +104,14 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
     for (const Link& link : links) {
         Room& from = d.rooms[static_cast<std::size_t>(link.a)];
         Room& to = d.rooms[static_cast<std::size_t>(link.b)];
-        const bool natural = d.seed.algorithm == Algorithm::Cavern || (from.shape == Shape::Cave && to.shape == Shape::Cave);
+        const bool maze = d.seed.algorithm == Algorithm::PrimMaze;
+        const bool natural = !maze && (d.seed.algorithm == Algorithm::Cavern || (from.shape == Shape::Cave && to.shape == Shape::Cave));
 
         Corridor c;
         c.from = link.a;
         c.to = link.b;
         const int roll = rng.range(0, 99);
-        c.width = roll < 45 ? 1 : roll < 80 ? 2 : 3;
+        c.width = maze ? d.mazeWidth : roll < 45 ? 1 : roll < 80 ? 2 : 3;
         const bool winding = natural || d.seed.algorithm == Algorithm::RandomWalk || rng.chance(25);
         c.path = findPath(d, from, to, winding, static_cast<std::uint32_t>(rng.next()));
 
@@ -113,6 +120,53 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
         ++to.degree;
         d.corridors.push_back(std::move(c));
     }
+}
+
+void joinMaze(Dungeon& d)
+{
+    std::vector<bool> reached(d.cells.size(), false);
+    const auto flood = [&](Point start) {
+        std::vector<Point> queue{start};
+        reached[d.index(start.x, start.y)] = true;
+        for (std::size_t i = 0; i < queue.size(); ++i)
+            for (const Point dir : Directions) {
+                const Point n{queue[i].x + dir.x, queue[i].y + dir.y};
+                if (d.isFloor(n.x, n.y) && !reached[d.index(n.x, n.y)]) {
+                    reached[d.index(n.x, n.y)] = true;
+                    queue.push_back(n);
+                }
+            }
+    };
+    if (d.rooms.empty())
+        return;
+    flood(d.rooms.front().center);
+
+    for (int y = 0; y < d.height; ++y)
+        for (int x = 0; x < d.width; ++x) {
+            if (!d.isFloor(x, y) || reached[d.index(x, y)])
+                continue;
+            // Shortest way through the rock to something already reached.
+            std::vector<int> parent(d.cells.size(), -1);
+            std::vector<Point> queue{{x, y}};
+            parent[d.index(x, y)] = static_cast<int>(d.index(x, y));
+            for (std::size_t i = 0; i < queue.size(); ++i) {
+                const Point p = queue[i];
+                if (reached[d.index(p.x, p.y)]) {
+                    for (auto c = static_cast<int>(d.index(p.x, p.y)); parent[static_cast<std::size_t>(c)] != c; c = parent[static_cast<std::size_t>(c)])
+                        if (d.cells[static_cast<std::size_t>(c)] == Cell::Rock)
+                            d.cells[static_cast<std::size_t>(c)] = Cell::Corridor;
+                    break;
+                }
+                for (const Point dir : Directions) {
+                    const Point n{p.x + dir.x, p.y + dir.y};
+                    if (n.x < 3 || n.y < 3 || n.x >= d.width - 3 || n.y >= d.height - 3 || parent[d.index(n.x, n.y)] >= 0)
+                        continue;
+                    parent[d.index(n.x, n.y)] = static_cast<int>(d.index(p.x, p.y));
+                    queue.push_back(n);
+                }
+            }
+            flood({x, y});
+        }
 }
 
 void placeDoors(Dungeon& d, Rng& rng)

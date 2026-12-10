@@ -178,7 +178,7 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     heading("Graine", SeedY);
     m_seed.draw(target, m_fonts.bold, m_seedRect, m_time);
     heading("Algorithme", AlgorithmY);
-    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant"};
+    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac"};
     drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 125.f}, theme::Muted);
     heading("Taille", SizeY);
     heading("Registre", FactsY);

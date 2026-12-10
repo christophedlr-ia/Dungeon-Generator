@@ -30,9 +30,12 @@ Dungeon generate(const Seed& seed)
     case Algorithm::Cavern: links = layoutCavern(d, layout); break;
     case Algorithm::Voronoi: links = layoutVoronoi(d, layout); break;
     case Algorithm::RandomWalk: layoutRandomWalk(d, layout); break;
+    case Algorithm::PrimMaze: links = layoutPrimMaze(d, layout); break;
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);
+    if (seed.algorithm == Algorithm::PrimMaze)
+        joinMaze(d);
     placeDoors(d, doors);
     assignRoles(d, roles);
     furnish(d, furniture);

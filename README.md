@@ -32,6 +32,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `C` | Cavernes : automate cellulaire et quelques salles bâties | | `G` | Grand |
 | `V` | Voronoï : salles polygonales séparées par des murs mitoyens | | | |
 | `R` | Marche aléatoire : salles et couloirs creusés par un marcheur titubant | | | |
+| `L` | Labyrinthe de Prim : dédale de couloirs autour des salles | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 

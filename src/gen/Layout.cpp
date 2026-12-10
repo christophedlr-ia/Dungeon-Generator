@@ -358,6 +358,69 @@ void layoutRandomWalk(Dungeon& d, Rng& rng)
     }
 }
 
+std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
+{
+    const int usual = d.width * d.height / 330;
+    const int wanted = usual + rng.range(-usual / 4, usual / 4);
+    for (int tries = 0; tries < 1000 && static_cast<int>(d.rooms.size()) < wanted; ++tries)
+        tryRoom(d, randomBox(d, 5, 10, rng), 5, rng);
+
+    // The maze fills all the rock left, away from the room walls.
+    const int width = d.mazeWidth = rng.chance(65) ? 1 : 2;
+    const int step = width + 2;
+    const int columns = (d.width - 2 * Border - width) / step + 1, rows = (d.height - 2 * Border - width) / step + 1;
+    const auto cell = [&](Point node) { return Point{Border + node.x * step, Border + node.y * step}; };
+    const auto open = [&](Point a, Point b) {
+        const Point p = cell(a), q = cell(b);
+        for (int y = std::min(p.y, q.y) - 2; y < std::max(p.y, q.y) + width + 2; ++y)
+            for (int x = std::min(p.x, q.x) - 2; x < std::max(p.x, q.x) + width + 2; ++x)
+                if (d.roomAt(x, y) >= 0)
+                    return false;
+        return true;
+    };
+
+    struct Passage {
+        Point from, to;
+    };
+    Mask visited(columns, rows);
+    for (int row = 0; row < rows; ++row)
+        for (int column = 0; column < columns; ++column) {
+            const Point start{column, row};
+            if (visited.at(column, row) || !open(start, start))
+                continue;
+            // Randomised Prim: grow the maze through a random frontier passage.
+            std::vector<Passage> frontier, maze;
+            const auto visit = [&](Point node) {
+                visited.set(node.x, node.y, true);
+                for (const Point dir : Directions) {
+                    const Point n{node.x + dir.x, node.y + dir.y};
+                    if (n.x >= 0 && n.y >= 0 && n.x < columns && n.y < rows && !visited.at(n.x, n.y) && open(node, n))
+                        frontier.push_back({node, n});
+                }
+            };
+            visit(start);
+            while (!frontier.empty()) {
+                const auto pick = static_cast<std::size_t>(rng.range(0, static_cast<int>(frontier.size()) - 1));
+                std::swap(frontier[pick], frontier.back());
+                const Passage passage = frontier.back();
+                frontier.pop_back();
+                if (visited.at(passage.to.x, passage.to.y))
+                    continue;
+                maze.push_back(passage);
+                visit(passage.to);
+            }
+            if (maze.size() < 5)
+                continue; // a mere nook between two rooms
+            for (const Passage& passage : maze) {
+                const Point p = cell(passage.from), q = cell(passage.to);
+                for (int y = std::min(p.y, q.y); y < std::max(p.y, q.y) + width; ++y)
+                    for (int x = std::min(p.x, q.x); x < std::max(p.x, q.x) + width; ++x)
+                        d.cells[d.index(x, y)] = Cell::Corridor;
+            }
+        }
+    return spanningTree(d);
+}
+
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
     const int n = static_cast<int>(d.rooms.size());

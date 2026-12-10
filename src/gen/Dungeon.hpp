@@ -75,6 +75,7 @@ struct Dungeon {
     Seed seed;
     std::string name; // UTF-8
     int width = 0, height = 0;
+    int mazeWidth = 1; // width of the passages, for mazes
 
     std::vector<Cell> cells;
     std::vector<std::int16_t> roomIds;     // -1 outside rooms
