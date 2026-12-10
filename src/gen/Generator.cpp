@@ -34,6 +34,7 @@ Dungeon generate(const Seed& seed)
     case Algorithm::Perlin: links = layoutPerlin(d, layout); break;
     case Algorithm::Wave: links = layoutWave(d, layout); break;
     case Algorithm::LSystem: layoutLSystem(d, layout); break;
+    case Algorithm::Aggregation: layoutAggregation(d, layout); break;
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);

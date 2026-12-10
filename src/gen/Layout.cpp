@@ -797,6 +797,162 @@ void layoutLSystem(Dungeon& d, Rng& rng)
         follow(grow("A"), rng.range(0, static_cast<int>(d.rooms.size()) - 1), rng.range(0, 3), 2);
 }
 
+// Diffusion-limited aggregation: particles wander at random and freeze as soon
+// as they touch the cluster, which branches out like coral.
+void layoutAggregation(Dungeon& d, Rng& rng)
+{
+    constexpr int Step = 4; // cells between two particles
+    const int columns = (d.width - 2 * Border - 2) / Step, rows = (d.height - 2 * Border - 2) / Step;
+
+    struct Particle {
+        Point node, cell;
+        int parent;
+        bool tip = true;
+    };
+    std::vector<Particle> cluster;
+    std::vector<int> frozen(static_cast<std::size_t>(columns * rows), -1);
+    const auto freeze = [&](Point node, int parent) {
+        // Off the grid by a cell, so that the galleries are not too straight.
+        const Point cell{Border + 2 + node.x * Step + rng.range(0, 2), Border + 2 + node.y * Step + rng.range(0, 2)};
+        frozen[static_cast<std::size_t>(node.y * columns + node.x)] = static_cast<int>(cluster.size());
+        cluster.push_back({node, cell, parent});
+        if (parent >= 0)
+            cluster[static_cast<std::size_t>(parent)].tip = false;
+    };
+    const auto frozenAt = [&](Point n) {
+        return n.x >= 0 && n.y >= 0 && n.x < columns && n.y < rows ? frozen[static_cast<std::size_t>(n.y * columns + n.x)] : -1;
+    };
+    freeze({columns / 2, rows / 2}, -1);
+    const auto particles = static_cast<std::size_t>(columns * rows * 40 / 100);
+    while (cluster.size() < particles) {
+        Point p{rng.range(0, columns - 1), rng.range(0, rows - 1)};
+        if (frozenAt(p) >= 0)
+            continue;
+        for (;;) {
+            std::vector<int> touched;
+            for (const Point dir : Directions)
+                if (const int other = frozenAt({p.x + dir.x, p.y + dir.y}); other >= 0)
+                    touched.push_back(other);
+            if (!touched.empty()) {
+                freeze(p, rng.pick(touched));
+                break;
+            }
+            const Point dir = Directions[rng.range(0, 3)];
+            p = {std::clamp(p.x + dir.x, 0, columns - 1), std::clamp(p.y + dir.y, 0, rows - 1)};
+        }
+    }
+
+    // A cave is a smaller cluster, whose gaps get filled.
+    const auto tryCave = [&](const Rect& box) {
+        constexpr int Margin = 2;
+        if (box.x < Border || box.y < Border || box.x + box.w > d.width - Border || box.y + box.h > d.height - Border)
+            return false;
+        for (int y = box.y - Margin; y < box.y + box.h + Margin; ++y)
+            for (int x = box.x - Margin; x < box.x + box.w + Margin; ++x)
+                if (d.isFloor(x, y))
+                    return false;
+        Mask mask(box.w, box.h);
+        mask.fill(box.w / 2 - 1, box.h / 2 - 1, 3, 3, true);
+        const auto neighbours = [](const Mask& m, int x, int y) {
+            int count = 0;
+            for (const Point dir : Directions)
+                count += m.at(x + dir.x, y + dir.y);
+            return count;
+        };
+        for (int grains = box.w * box.h / 3; grains > 0; --grains) {
+            Point p{rng.range(0, box.w - 1), rng.range(0, box.h - 1)};
+            while (neighbours(mask, p.x, p.y) == 0) {
+                const Point dir = Directions[rng.range(0, 3)];
+                p = {std::clamp(p.x + dir.x, 0, box.w - 1), std::clamp(p.y + dir.y, 0, box.h - 1)};
+            }
+            mask.set(p.x, p.y, true);
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            const Mask old = mask;
+            for (int y = 0; y < box.h; ++y)
+                for (int x = 0; x < box.w; ++x)
+                    if (neighbours(old, x, y) >= 2)
+                        mask.set(x, y, true);
+        }
+        std::vector<Point> cells;
+        for (int y = 0; y < box.h; ++y)
+            for (int x = 0; x < box.w; ++x)
+                if (mask.at(x, y))
+                    cells.push_back({box.x + x, box.y + y});
+        addRoom(d, std::move(cells), Shape::Cave);
+        return true;
+    };
+
+    // Rooms: one at the heart, then at the tips of the branches, then anywhere.
+    std::vector<int> order, others, holder; // holder: particle of each room
+    for (int i = 1; i < static_cast<int>(cluster.size()); ++i)
+        (cluster[static_cast<std::size_t>(i)].tip ? order : others).push_back(i);
+    rng.shuffle(order);
+    rng.shuffle(others);
+    order.insert(order.begin(), 0);
+    order.insert(order.end(), others.begin(), others.end());
+    const std::size_t once = order.size(); // then smaller ones, in the gaps left
+    for (std::size_t n = 0; n < once; ++n)
+        order.push_back(order[n]);
+    const int usual = d.width * d.height / 220;
+    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
+    for (std::size_t n = 0; n < order.size() && d.rooms.size() < wanted; ++n) {
+        const int i = order[n];
+        const bool small = n >= once;
+        const Point c = cluster[static_cast<std::size_t>(i)].cell;
+        const bool cave = rng.chance(60);
+        const int w = small ? rng.range(5, 7) : cave ? rng.range(7, 12) : rng.range(5, 10);
+        const int h = small ? rng.range(5, 6) : cave ? rng.range(7, 11) : rng.range(5, 9);
+        const Rect box{std::clamp(c.x - w / 2, Border, d.width - Border - w), std::clamp(c.y - h / 2, Border, d.height - Border - h), w, h};
+        if (cave ? tryCave(box) : tryRoom(d, box, 2, rng))
+            holder.push_back(i);
+    }
+
+    // From a cell towards another one, stepping across both axes.
+    const auto walk = [](std::vector<Point>& path, Point to) {
+        while (path.back() != to) {
+            Point p = path.back();
+            const int dx = to.x - p.x, dy = to.y - p.y;
+            if (dx * dx > dy * dy)
+                p.x += dx > 0 ? 1 : -1;
+            else
+                p.y += dy > 0 ? 1 : -1;
+            path.push_back(p);
+        }
+    };
+    // Each room goes back along its branch until it meets another one.
+    for (int r = 1; r < static_cast<int>(d.rooms.size()); ++r) {
+        Corridor c;
+        c.from = r;
+        c.path.push_back(d.rooms[static_cast<std::size_t>(r)].center);
+        int i = holder[static_cast<std::size_t>(r)];
+        for (; i >= 0; i = cluster[static_cast<std::size_t>(i)].parent)
+            walk(c.path, cluster[static_cast<std::size_t>(i)].cell);
+        walk(c.path, d.rooms.front().center);
+        const auto end = std::find_if(c.path.begin(), c.path.end(), [&](Point p) {
+            const int room = d.roomAt(p.x, p.y);
+            return room >= 0 && room != r;
+        });
+        c.path.erase(end + 1, c.path.end());
+        c.to = d.roomAt(c.path.back().x, c.path.back().y);
+        const int roll = rng.range(0, 99);
+        c.width = roll < 50 ? 1 : roll < 85 ? 2 : 3;
+        carveCorridor(d, c, true);
+        ++d.rooms[static_cast<std::size_t>(c.from)].degree;
+        ++d.rooms[static_cast<std::size_t>(c.to)].degree;
+        d.corridors.push_back(std::move(c));
+    }
+    // The other branches are mere dead ends.
+    for (const Particle& particle : cluster) {
+        if (particle.parent < 0)
+            continue;
+        Corridor twig;
+        twig.path.push_back(particle.cell);
+        walk(twig.path, cluster[static_cast<std::size_t>(particle.parent)].cell);
+        carveCorridor(d, twig, true);
+    }
+}
+
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
     const int n = static_cast<int>(d.rooms.size());

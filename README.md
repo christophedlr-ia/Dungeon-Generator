@@ -36,6 +36,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `N` | Bruit de Perlin : grottes et lacs taillés dans un relief | | | |
 | `W` | Fonction d'onde (*Wave Function Collapse*) : tuiles assemblées comme un puzzle | | | |
 | `S` | L-système : branches qui poussent comme une plante | | | |
+| `A` | Agrégation (DLA) : galeries ramifiées comme du corail | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 
