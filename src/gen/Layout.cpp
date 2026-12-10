@@ -455,7 +455,13 @@ std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
 
 std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
 {
-    buildChambers(d, rng);
+    const int area = d.width * d.height;
+    const auto build = [&](int count, int margin) {
+        const std::size_t wanted = d.rooms.size() + static_cast<std::size_t>(count);
+        for (int tries = area / 8; tries > 0 && d.rooms.size() < wanted; --tries)
+            tryRoom(d, randomBox(d, 5, 10, rng), margin, rng);
+    };
+    build(area / 480, 5);
     const Mask allowed = freeRock(d);
 
     // The noise is a relief: the hollows are caves, the deepest ones are lakes.
@@ -463,7 +469,7 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
     std::vector<int> depth(d.cells.size(), 0), sorted;
     for (int y = Border; y < d.height - Border; ++y)
         for (int x = Border; x < d.width - Border; ++x) {
-            int value = perlin(x, y, 10, seed) + perlin(x, y, 5, seed + 1) / 3;
+            int value = perlin(x, y, 8, seed) + perlin(x, y, 4, seed + 1) / 3;
             // Rises towards the rim, so that no cave is cut straight.
             const int rim = std::min({x, y, d.width - 1 - x, d.height - 1 - y}) - Border;
             value -= std::max(0, 4 - rim) * 900;
@@ -471,20 +477,23 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
             sorted.push_back(value);
         }
     std::sort(sorted.begin(), sorted.end());
-    const int shore = sorted[sorted.size() * 63 / 100], lake = sorted[sorted.size() * 84 / 100];
+    const int shore = sorted[sorted.size() * 67 / 100], lake = sorted[sorted.size() * 84 / 100];
 
     Mask caves(d.width, d.height);
     for (int y = Border; y < d.height - Border; ++y)
         for (int x = Border; x < d.width - Border; ++x)
             caves.set(x, y, allowed.at(x, y) && depth[d.index(x, y)] > shore);
     for (auto& cave : components(caves)) {
-        if (cave.size() < 22)
+        if (cave.size() < 18)
             continue;
         const bool flooded = rng.chance(75);
         for (const Point p : cave)
             d.water[d.index(p.x, p.y)] = flooded && depth[d.index(p.x, p.y)] > lake;
         addRoom(d, std::move(cave), Shape::Cave);
     }
+
+    // Built rooms take the rock left between the caves.
+    build(area / 300, 2);
     return spanningTree(d);
 }
 
