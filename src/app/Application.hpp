@@ -47,6 +47,8 @@ private:
     sf::Vector2i m_mouse;
     float m_veil = 1.f;            // 1 hides the map
     float m_time = 0.f;
+    sf::String m_notice;           // shown at the bottom of the map
+    float m_noticeEnd = 0.f;
 
     void createWindow();
     void handle(const sf::Event& event);
@@ -56,6 +58,8 @@ private:
     void draw();
     void drawLabels();
     void drawTooltip();
+    void drawNotice();
+    void exportMap();
 
     sf::FloatRect mapArea() const;
     float fitZoom() const;

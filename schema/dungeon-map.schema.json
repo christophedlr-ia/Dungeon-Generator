@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/christophedlr-ia/Dungeon-Generator/main/schema/dungeon-map.schema.json",
+  "title": "dungeon-map",
+  "description": "Dungeon exchanged between generators and games. Dungeon-Generator writes 'base', which nobody else modifies; each other generator owns one entry of 'layers' and leaves the rest of the file untouched.",
+  "type": "object",
+  "required": ["format", "version", "base", "layers"],
+  "properties": {
+    "format": {"const": "dungeon-map"},
+    "version": {"const": 1},
+    "base": {"$ref": "#/$defs/base"},
+    "layers": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"},
+      "additionalProperties": {"$ref": "#/$defs/layer"}
+    }
+  },
+  "$defs": {
+    "id": {"type": "integer", "minimum": 0},
+    "cell": {
+      "description": "Coordinates [x, y] of a cell.",
+      "type": "array",
+      "items": {"type": "integer", "minimum": 0},
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "generator": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+    },
+    "place": {
+      "type": "object",
+      "required": ["room", "cell"],
+      "properties": {"room": {"$ref": "#/$defs/id"}, "cell": {"$ref": "#/$defs/cell"}}
+    },
+    "base": {
+      "type": "object",
+      "required": ["generator", "name", "seed", "entrance", "boss", "grid", "rooms", "corridors", "doors", "entities", "lights"],
+      "properties": {
+        "generator": {"$ref": "#/$defs/generator"},
+        "name": {"type": "string"},
+        "seed": {
+          "type": "object",
+          "required": ["code", "algorithm", "size", "text"],
+          "properties": {
+            "code": {"type": "string"},
+            "algorithm": {"type": "string"},
+            "size": {"enum": ["small", "medium", "large"]},
+            "text": {"type": "string"}
+          }
+        },
+        "entrance": {"$ref": "#/$defs/place"},
+        "boss": {"$ref": "#/$defs/place"},
+        "grid": {
+          "type": "object",
+          "required": ["width", "height", "legend", "tiles", "rooms"],
+          "properties": {
+            "width": {"type": "integer", "minimum": 1},
+            "height": {"type": "integer", "minimum": 1},
+            "legend": {
+              "description": "Meaning of each character of 'tiles'.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["type", "walkable"],
+                "properties": {"type": {"type": "string"}, "walkable": {"type": "boolean"}}
+              }
+            },
+            "tiles": {
+              "description": "One string per row, one character per cell: tiles[y][x].",
+              "type": "array",
+              "items": {"type": "string"}
+            },
+            "rooms": {
+              "description": "Id of the room each cell belongs to, -1 outside rooms: rooms[y][x].",
+              "type": "array",
+              "items": {"type": "array", "items": {"type": "integer", "minimum": -1}}
+            }
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "role", "label", "shape", "bounds", "center", "area"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "role": {"type": "string"},
+              "label": {"description": "French name of the role.", "type": "string"},
+              "shape": {"type": "string"},
+              "bounds": {
+                "type": "object",
+                "required": ["x", "y", "width", "height"],
+                "properties": {
+                  "x": {"type": "integer"},
+                  "y": {"type": "integer"},
+                  "width": {"type": "integer", "minimum": 1},
+                  "height": {"type": "integer", "minimum": 1}
+                }
+              },
+              "center": {"description": "Floor cell closest to the middle of the room.", "$ref": "#/$defs/cell"},
+              "area": {"description": "Number of cells.", "type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "corridors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "from", "to", "width", "path"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "from": {"$ref": "#/$defs/id"},
+              "to": {"$ref": "#/$defs/id"},
+              "width": {"type": "integer", "minimum": 1},
+              "path": {"type": "array", "items": {"$ref": "#/$defs/cell"}, "minItems": 1}
+            }
+          }
+        },
+        "doors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "type", "axis", "cells", "rooms"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "type": {"enum": ["wood", "iron"]},
+              "axis": {"description": "Axis the opening spreads along.", "enum": ["x", "y"]},
+              "cells": {"type": "array", "items": {"$ref": "#/$defs/cell"}, "minItems": 1},
+              "rooms": {"description": "Rooms next to the door.", "type": "array", "items": {"$ref": "#/$defs/id"}}
+            }
+          }
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "allOf": [{"$ref": "#/$defs/entity"}],
+            "required": ["cell", "room", "mount", "solid", "size", "mirrored", "rotation", "variant"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "mount": {"enum": ["floor", "wall"]},
+              "mirrored": {"type": "boolean"},
+              "variant": {"description": "Random number to pick an appearance with.", "type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "lights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "type", "x", "y", "radius", "color", "intensity"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "type": {"enum": ["flame", "candle", "glow"]},
+              "x": {"type": "number"},
+              "y": {"type": "number"},
+              "radius": {"type": "number"},
+              "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"},
+              "intensity": {"type": "number"}
+            }
+          }
+        }
+      }
+    },
+    "entity": {
+      "description": "Anything set on the map, in the base as in the layers.",
+      "type": "object",
+      "required": ["id", "type", "x", "y"],
+      "properties": {
+        "id": {"description": "Unique among the entities of the same layer, or of the base.", "type": ["integer", "string"]},
+        "type": {"type": "string"},
+        "x": {"description": "Centre, in cells.", "type": "number"},
+        "y": {"type": "number"},
+        "cell": {"description": "Floor cell it stands on, or faces when it hangs on a wall.", "$ref": "#/$defs/cell"},
+        "room": {"description": "Id of its room, null outside rooms.", "type": ["integer", "null"]},
+        "solid": {"description": "Whether it should stop the characters.", "type": "boolean"},
+        "size": {"type": "number"},
+        "rotation": {"description": "Degrees, clockwise.", "type": "number"},
+        "properties": {"description": "Whatever is specific to this type of entity.", "type": "object"}
+      }
+    },
+    "annotations": {
+      "description": "Properties added to elements of the base, by id.",
+      "type": "object",
+      "propertyNames": {"pattern": "^[0-9]+$"},
+      "additionalProperties": {"type": "object"}
+    },
+    "layer": {
+      "description": "What one generator adds. It refers to the base only, never to another layer.",
+      "type": "object",
+      "required": ["generator"],
+      "properties": {
+        "generator": {"$ref": "#/$defs/generator"},
+        "seed": {"description": "Seed of this generator, if it has one.", "type": "string"},
+        "entities": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
+        "annotations": {
+          "type": "object",
+          "properties": {
+            "rooms": {"$ref": "#/$defs/annotations"},
+            "corridors": {"$ref": "#/$defs/annotations"},
+            "doors": {"$ref": "#/$defs/annotations"},
+            "entities": {"$ref": "#/$defs/annotations"},
+            "lights": {"$ref": "#/$defs/annotations"}
+          },
+          "additionalProperties": false
+        },
+        "data": {"description": "Anything else."}
+      },
+      "additionalProperties": false
+    }
+  }
+}

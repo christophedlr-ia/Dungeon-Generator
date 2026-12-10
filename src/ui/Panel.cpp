@@ -53,8 +53,10 @@ Panel::Panel(const Fonts& fonts, Actions actions)
         m_buttons.push_back({{{x, SizeY + 24.f}, {third, 34.f}}, label(size), [this, size] { m_actions.setSize(size); },
             [this, size] { return m_current.size == size; }});
     }
-    m_buttons.push_back({{{Left, FactsY + 144.f}, {half, 34.f}}, "Nom des salles", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
-    m_buttons.push_back({{{Left + half + 8.f, FactsY + 144.f}, {half, 34.f}}, "Recentrer", [this] { m_actions.recenter(); }, {}});
+    const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 144.f}, {third, 34.f}); };
+    m_buttons.push_back({inRow(0), "Noms", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
+    m_buttons.push_back({inRow(1), "Recentrer", [this] { m_actions.recenter(); }, {}});
+    m_buttons.push_back({inRow(2), "Exporter", [this] { m_actions.exportMap(); }, {}});
 }
 
 void Panel::show(const Dungeon& d)
@@ -195,7 +197,7 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     if (height > 890.f) {
         drawOrnament(target, cx, height - 78.f, Inner / 2.f, theme::Bronze);
         drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 66.f}, theme::Muted, Align::Center);
-        drawText(target, m_fonts.regular, utf8("N : nouveau · R : recentrer · F11 : plein écran"), 15, {cx, height - 44.f}, theme::Muted, Align::Center);
+        drawText(target, m_fonts.regular, utf8("N : nouveau · E : exporter · F11 : plein écran"), 15, {cx, height - 44.f}, theme::Muted, Align::Center);
     }
 }
 

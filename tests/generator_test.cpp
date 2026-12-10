@@ -1,4 +1,5 @@
 // Checks, over many seeds, what every dungeon must guarantee.
+#include "gen/Export.hpp"
 #include "gen/Generator.hpp"
 
 #include <algorithm>
@@ -69,7 +70,7 @@ int main(int argc, char* argv[])
                 const Seed seed{static_cast<Algorithm>(a), static_cast<DungeonSize>(s), "TEST" + std::to_string(i)};
                 const std::string code = seed.code();
                 const Dungeon d = generate(seed), e = generate(Seed::parse(code, {}));
-                check(d.ascii() == e.ascii() && d.name == e.name && sameDecor(d, e), code, "the code must rebuild the same dungeon");
+                check(d.ascii() == e.ascii() && d.name == e.name && sameDecor(d, e) && (i >= 5 || toJson(d) == toJson(e)), code, "the code must rebuild the same dungeon");
                 check(d.rooms.size() >= 4, code, "too few rooms");
                 check(connected(d), code, "every floor cell must be reachable");
                 const auto roleCount = [&](Role r) { return std::count_if(d.rooms.begin(), d.rooms.end(), [&](const Room& room) { return room.role == r; }); };

@@ -44,6 +44,19 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 
+## Export JSON
+
+Le bouton *Exporter* (ou `E`) enregistre le donjon affiché dans `~/Dungeon-Generator`, au
+format `dungeon-map` : une carte pour un jeu, ou une base que d'autres générateurs
+enrichissent dans n'importe quel ordre. L'export fonctionne aussi sans fenêtre :
+
+```sh
+./build/dungeon-generator --export donjon.json BM-ABC   # « - » écrit sur la sortie standard
+```
+
+Le format est décrit dans le [wiki](https://github.com/christophedlr-ia/Dungeon-Generator/wiki/Format-JSON)
+et par un [schéma JSON](schema/dungeon-map.schema.json).
+
 ## Commandes
 
 | Action | Commande |
@@ -51,6 +64,7 @@ Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sél
 | Nouveau donjon | bouton ou `N` |
 | Rejouer une graine | la saisir, puis `Entrée` |
 | Zoom, déplacement | molette, glisser |
+| Exporter en JSON | bouton ou `E` |
 | Recentrer, plein écran | `R`, `F11` |
 
 ## Licences

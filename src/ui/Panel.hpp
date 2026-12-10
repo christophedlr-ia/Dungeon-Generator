@@ -21,6 +21,7 @@ public:
         std::function<void(DungeonSize)> setSize;
         std::function<void()> toggleNames;
         std::function<void()> recenter;
+        std::function<void()> exportMap;
     };
 
     Panel(const Fonts& fonts, Actions actions);

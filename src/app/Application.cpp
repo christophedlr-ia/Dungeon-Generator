@@ -1,13 +1,29 @@
 #include "app/Application.hpp"
 
+#include "gen/Export.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <iostream>
 
 namespace dg {
 
 namespace {
 constexpr float FadeTime = 0.35f;
+constexpr float NoticeTime = 6.f;
+
+// Away from the build directory, which is often wiped.
+std::filesystem::path exportDirectory()
+{
+#ifdef _WIN32
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+#endif
+    return (home && *home ? std::filesystem::path(home) : std::filesystem::current_path()) / "Dungeon-Generator";
+}
 }
 
 Application::Application(const std::filesystem::path& executable, const std::string& seedCode)
@@ -37,6 +53,7 @@ Application::Application(const std::filesystem::path& executable, const std::str
               },
               [this] { m_panel.setNamesShown(m_names = !m_names); },
               [this] { recenter(); },
+              [this] { exportMap(); },
           })
 {
     createWindow();
@@ -112,6 +129,7 @@ void Application::handle(const sf::Event& event)
             break;
         }
         case sf::Keyboard::Key::R: recenter(); break;
+        case sf::Keyboard::Key::E: exportMap(); break;
         case sf::Keyboard::Key::F11:
             m_fullscreen = !m_fullscreen;
             createWindow();
@@ -120,6 +138,19 @@ void Application::handle(const sf::Event& event)
         default: break;
         }
     }
+}
+
+void Application::exportMap()
+{
+    if (!m_dungeon)
+        return;
+    try {
+        m_notice = utf8("Exporté : ") + sf::String(exportInto(*m_dungeon, exportDirectory()).wstring());
+    } catch (const std::exception& e) {
+        std::cerr << "Export failed: " << e.what() << '\n';
+        m_notice = utf8("L'export a échoué dans ") + sf::String(exportDirectory().wstring());
+    }
+    m_noticeEnd = m_time + NoticeTime;
 }
 
 void Application::request(const Seed& seed)
@@ -232,6 +263,7 @@ void Application::draw()
         drawText(m_window, m_fonts.title, utf8("Les ténèbres s'assemblent…"), 40, {area.position.x + area.size.x / 2.f, area.size.y / 2.f - 30.f},
             sf::Color(170, 50, 46, alpha), Align::Center);
     }
+    drawNotice();
     m_panel.draw(m_window, m_screenView.getSize().y);
     m_window.display();
 }
@@ -282,6 +314,21 @@ void Application::drawTooltip()
     drawFrame(m_window, {p, size}, theme::Bronze);
     drawText(m_window, m_fonts.bold, title, 18, p + sf::Vector2f{14.f, 7.f}, theme::Gold);
     drawText(m_window, m_fonts.regular, detail, 15, p + sf::Vector2f{14.f, 32.f}, theme::Text);
+}
+
+void Application::drawNotice()
+{
+    if (m_time >= m_noticeEnd)
+        return;
+    const sf::FloatRect area = mapArea();
+    const float w = sf::Text(m_fonts.regular, m_notice, 17).getLocalBounds().size.x + 36.f;
+    const sf::FloatRect box({area.position.x + (area.size.x - w) / 2.f, area.size.y - 62.f}, {w, 40.f});
+    sf::RectangleShape back(box.size);
+    back.setPosition(box.position);
+    back.setFillColor(sf::Color(12, 9, 12, 235));
+    m_window.draw(back);
+    drawFrame(m_window, box, theme::Bronze);
+    drawText(m_window, m_fonts.regular, m_notice, 17, {box.position.x + w / 2.f, box.position.y + 8.f}, theme::Text, Align::Center);
 }
 
 } // namespace dg

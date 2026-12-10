@@ -43,6 +43,7 @@ file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
 add_library(dungeon-gen STATIC ${DG_GEN_SOURCES})
 target_include_directories(dungeon-gen PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_compile_options(dungeon-gen PRIVATE ${DG_WARNINGS})
+target_compile_definitions(dungeon-gen PRIVATE DG_VERSION="${PROJECT_VERSION}")
 
 # --- Application --------------------------------------------------------------
 file(GLOB_RECURSE DG_SOURCES CONFIGURE_DEPENDS
