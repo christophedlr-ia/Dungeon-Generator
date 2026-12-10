@@ -73,6 +73,7 @@ Mask buildShape(Shape& shape, int w, int h, Rng& rng)
 
     switch (shape) {
     case Shape::Rectangle:
+    case Shape::Polygon: // only comes from the Voronoi layout, never from a box
         m.fill(0, 0, w, h, true);
         break;
     case Shape::Octagon: {

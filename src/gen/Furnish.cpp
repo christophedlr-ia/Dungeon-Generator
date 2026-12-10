@@ -135,8 +135,11 @@ private:
     // Floor cells right below a straight wall.
     bool underWall(Point p) const
     {
+        // The straight sides of a polygon hold torches as well.
+        const int id = d.roomAt(p.x, p.y);
+        const bool polygon = id >= 0 && d.rooms[static_cast<std::size_t>(id)].shape == Shape::Polygon;
         return d.isFloor(p.x, p.y) && !d.isFloor(p.x, p.y - 1) && !d.isFloor(p.x - 1, p.y - 1) && !d.isFloor(p.x + 1, p.y - 1)
-            && d.isFloor(p.x - 1, p.y) && d.isFloor(p.x + 1, p.y) && d.smoothness[d.index(p.x, p.y)] == 0;
+            && d.isFloor(p.x - 1, p.y) && d.isFloor(p.x + 1, p.y) && (polygon || d.smoothness[d.index(p.x, p.y)] == 0);
     }
 
     void wallTorches(const Room& room, Tint tint)
@@ -378,7 +381,7 @@ void assignRoles(Dungeon& d, Rng& rng)
             r.role = rng.pick(std::vector<Role>{Role::Grotto, Role::Grotto, Role::Grotto, Role::Ossuary, Role::Flooded});
         } else {
             std::vector<Role> pool{Role::Hall, Role::Hall, Role::Guard, Role::Guard, Role::Crypt, Role::Crypt, Role::Ossuary, Role::Flooded, Role::Ritual};
-            if (r.shape != Shape::Ellipse && r.shape != Shape::Diamond && r.shape != Shape::Ring)
+            if (r.shape != Shape::Ellipse && r.shape != Shape::Diamond && r.shape != Shape::Polygon && r.shape != Shape::Ring)
                 pool.insert(pool.end(), {Role::Library, Role::Library});
             r.role = rng.pick(pool);
             // Rings have a core of rock instead of a centre.

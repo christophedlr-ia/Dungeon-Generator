@@ -30,7 +30,7 @@ void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
         d.roomIds[i] = static_cast<std::int16_t>(room.id);
         if (shape == Shape::Cave)
             d.smoothness[i] = 2;
-        else if (shape == Shape::Ellipse || shape == Shape::Ring || shape == Shape::Diamond || shape == Shape::Octagon)
+        else if (shape == Shape::Ellipse || shape == Shape::Ring || shape == Shape::Diamond || shape == Shape::Polygon || shape == Shape::Octagon)
             d.smoothness[i] = 1;
     }
     room.bounds = {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
@@ -203,6 +203,67 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
     for (auto& cave : components(noise))
         if (cave.size() >= 26)
             addRoom(d, std::move(cave), Shape::Cave);
+    return spanningTree(d);
+}
+
+std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
+{
+    const Rect area{Border, Border, d.width - 2 * Border, d.height - 2 * Border};
+    std::vector<Point> sites(static_cast<std::size_t>(area.w * area.h / 130));
+    for (Point& s : sites)
+        s = {rng.range(area.x, area.x + area.w - 1), rng.range(area.y, area.y + area.h - 1)};
+
+    // Every cell belongs to its closest site.
+    std::vector<int> owner(d.cells.size(), -1);
+    const auto assign = [&] {
+        for (int y = area.y; y < area.y + area.h; ++y)
+            for (int x = area.x; x < area.x + area.w; ++x) {
+                const auto closest = std::min_element(sites.begin(), sites.end(),
+                    [&](Point a, Point b) { return distance2(a, {x, y}) < distance2(b, {x, y}); });
+                owner[d.index(x, y)] = static_cast<int>(closest - sites.begin());
+            }
+    };
+    assign();
+
+    // One Lloyd relaxation: evens out the regions, yet leaves them irregular.
+    std::vector<Point> sum(sites.size());
+    std::vector<int> count(sites.size(), 0);
+    for (int y = area.y; y < area.y + area.h; ++y)
+        for (int x = area.x; x < area.x + area.w; ++x) {
+            const auto o = static_cast<std::size_t>(owner[d.index(x, y)]);
+            sum[o].x += x, sum[o].y += y, ++count[o];
+        }
+    for (std::size_t i = 0; i < sites.size(); ++i)
+        if (count[i] > 0)
+            sites[i] = {sum[i].x / count[i], sum[i].y / count[i]};
+    assign();
+
+    // Each region becomes a room once its sides are pushed back into walls.
+    for (int site = 0; site < static_cast<int>(sites.size()); ++site) {
+        const int wall = rng.chance(80) ? 1 : 2;
+        bool edge = false;
+        Mask mask(d.width, d.height);
+        for (int y = area.y; y < area.y + area.h; ++y)
+            for (int x = area.x; x < area.x + area.w; ++x) {
+                if (owner[d.index(x, y)] != site)
+                    continue;
+                bool inner = true;
+                for (int dy = -wall; dy <= wall; ++dy)
+                    for (int dx = -wall; dx <= wall; ++dx) {
+                        const int o = owner[d.index(x + dx, y + dy)];
+                        edge = edge || o < 0;
+                        inner = inner && o == site;
+                    }
+                mask.set(x, y, inner);
+            }
+        // Empty regions, mostly on the rim, break up the outline of the map.
+        if (rng.chance(edge ? 20 : 6))
+            continue;
+        auto parts = components(mask);
+        const auto largest = std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.size() < b.size(); });
+        if (largest != parts.end() && largest->size() >= 20)
+            addRoom(d, std::move(*largest), Shape::Polygon);
+    }
     return spanningTree(d);
 }
 

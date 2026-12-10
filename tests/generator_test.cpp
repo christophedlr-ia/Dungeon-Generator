@@ -61,7 +61,7 @@ int main(int argc, char* argv[])
 
     std::set<Shape> shapes;
     std::set<int> widths;
-    for (int a = 0; a < 3; ++a)
+    for (int a = 0; a < AlgorithmCount; ++a)
         for (int s = 0; s < 3; ++s) {
             std::size_t fewest = 1000, most = 0, doors = 0;
             const int runs = s == 2 ? 25 : 80;

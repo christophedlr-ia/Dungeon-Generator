@@ -16,6 +16,7 @@ struct Link {
 std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);
 std::vector<Link> layoutScatter(Dungeon& d, Rng& rng);
 std::vector<Link> layoutCavern(Dungeon& d, Rng& rng);
+std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng);
 
 // Adds a few loops, so that the dungeon is not a plain tree.
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng);

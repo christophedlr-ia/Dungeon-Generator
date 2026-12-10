@@ -30,6 +30,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `B` | Partition : découpage binaire (BSP), une salle par zone | | `P` | Petit |
 | `D` | Dispersion : salles éparses reliées par un arbre couvrant minimal | | `M` | Moyen |
 | `C` | Cavernes : automate cellulaire et quelques salles bâties | | `G` | Grand |
+| `V` | Voronoï : salles polygonales séparées par des murs mitoyens | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 

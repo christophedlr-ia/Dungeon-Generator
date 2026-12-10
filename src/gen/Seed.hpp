@@ -6,7 +6,9 @@
 
 namespace dg {
 
-enum class Algorithm { Partition, Scatter, Cavern };
+enum class Algorithm { Partition, Scatter, Cavern, Voronoi };
+constexpr int AlgorithmCount = 4;
+
 enum class DungeonSize { Small, Medium, Large };
 
 // Everything the generator depends on. The textual code ("BM-K7RM2QXD") carries
