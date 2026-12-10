@@ -1,0 +1,29 @@
+#pragma once
+
+#include "core/Rng.hpp"
+#include "gen/Dungeon.hpp"
+
+#include <vector>
+
+// Internal generation steps, in call order.
+namespace dg {
+
+struct Link {
+    int a = 0, b = 0;
+};
+
+// Places the rooms and returns the links which connect all of them.
+std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);
+std::vector<Link> layoutScatter(Dungeon& d, Rng& rng);
+std::vector<Link> layoutCavern(Dungeon& d, Rng& rng);
+
+// Adds a few loops, so that the dungeon is not a plain tree.
+void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng);
+
+void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng);
+void placeDoors(Dungeon& d, Rng& rng);
+void assignRoles(Dungeon& d, Rng& rng);
+void furnish(Dungeon& d, Rng& rng);
+std::string dungeonName(Algorithm algorithm, Rng& rng);
+
+} // namespace dg

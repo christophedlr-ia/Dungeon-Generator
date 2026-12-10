@@ -1,1 +1,48 @@
 # Dungeon-Generator
+
+Générateur de donjons dark fantasy écrit en C++20 avec [SFML 3.1](https://www.sfml-dev.org/).
+Tous les visuels sont générés par le code : aucune image n'est utilisée.
+
+La documentation complète se trouve dans le [wiki](https://github.com/christophedlr-ia/Dungeon-Generator/wiki).
+
+## Compilation
+
+Prérequis : CMake ≥ 3.24, un compilateur C++20 et les bibliothèques de développement
+nécessaires au fenêtrage de SFML (sous Debian/Ubuntu : `libx11-dev libxrandr-dev
+libxcursor-dev libxi-dev libudev-dev libgl1-mesa-dev`).
+SFML et ses dépendances sont téléchargées et compilées automatiquement.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/dungeon-generator            # donjon au hasard
+./build/dungeon-generator BM-ABC     # donjon d'une graine précise
+ctest --test-dir build               # tests de la génération
+```
+
+## Graines
+
+Une même graine produit toujours exactement le même donjon. Le code affiché se suffit à
+lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
+
+| Lettre | Algorithme | | Lettre | Taille |
+|---|---|---|---|---|
+| `B` | Partition : découpage binaire (BSP), une salle par zone | | `P` | Petit |
+| `D` | Dispersion : salles éparses reliées par un arbre couvrant minimal | | `M` | Moyen |
+| `C` | Cavernes : automate cellulaire et quelques salles bâties | | `G` | Grand |
+
+Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
+
+## Commandes
+
+| Action | Commande |
+|---|---|
+| Nouveau donjon | bouton ou `N` |
+| Rejouer une graine | la saisir, puis `Entrée` |
+| Zoom, déplacement | molette, glisser |
+| Recentrer, plein écran | `R`, `F11` |
+
+## Licences
+
+- Code : voir [LICENSE](LICENSE).
+- Polices *Pirata One* et *Almendra* : SIL Open Font License 1.1, voir [assets/fonts](assets/fonts).
