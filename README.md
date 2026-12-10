@@ -34,6 +34,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `R` | Marche aléatoire : salles et couloirs creusés par un marcheur titubant | | | |
 | `L` | Labyrinthe de Prim : dédale de couloirs autour des salles | | | |
 | `N` | Bruit de Perlin : grottes et lacs taillés dans un relief | | | |
+| `W` | Fonction d'onde (*Wave Function Collapse*) : tuiles assemblées comme un puzzle | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 

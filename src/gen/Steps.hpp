@@ -21,6 +21,8 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng);
 void layoutRandomWalk(Dungeon& d, Rng& rng);
 std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng);
 std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng);
+// Digs its own corridors, and only links what they leave apart.
+std::vector<Link> layoutWave(Dungeon& d, Rng& rng);
 // Opens the parts of the maze that no corridor has reached.
 void joinMaze(Dungeon& d);
 

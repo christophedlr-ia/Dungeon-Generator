@@ -1,8 +1,10 @@
 #include "gen/Shapes.hpp"
 #include "gen/Steps.hpp"
+#include "gen/Wave.hpp"
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 
 namespace dg {
 
@@ -495,6 +497,189 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
     // Built rooms take the rock left between the caves.
     build(area / 300, 2);
     return spanningTree(d);
+}
+
+std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
+{
+    constexpr int Side = 6; // cells along a tile
+    const int columns = (d.width - 2 * Border) / Side, rows = (d.height - 2 * Border) / Side;
+    const Point origin{(d.width - columns * Side) / 2, (d.height - rows * Side) / 2};
+
+    struct Blob { // room tiles open onto each other
+        std::vector<Point> tiles;
+    };
+    std::vector<Tile> tiles;
+    std::vector<Blob> blobs;
+    const auto tile = [&](Point p) -> const Tile& { return tiles[static_cast<std::size_t>(p.y * columns + p.x)]; };
+    const auto findBlobs = [&] {
+        blobs.clear();
+        Mask seen(columns, rows);
+        for (int y = 0; y < rows; ++y)
+            for (int x = 0; x < columns; ++x) {
+                if (!tile({x, y}).room || seen.at(x, y))
+                    continue;
+                Blob blob{{{x, y}}};
+                seen.set(x, y, true);
+                for (std::size_t i = 0; i < blob.tiles.size(); ++i)
+                    for (std::size_t side = 0; side < 4; ++side) {
+                        const Point p = blob.tiles[i], n{p.x + Directions[side].x, p.y + Directions[side].y};
+                        if (tile(p).sides[side] == Socket::Open && !seen.at(n.x, n.y)) {
+                            seen.set(n.x, n.y, true);
+                            blob.tiles.push_back(n);
+                        }
+                    }
+                blobs.push_back(std::move(blob));
+            }
+    };
+    // Tiles only know their neighbours: draw again when the whole is poor, and
+    // settle for the draw whose largest room is the least out of scale.
+    const auto wanted = static_cast<std::size_t>(std::max(6, columns * rows / 12));
+    std::vector<Tile> best;
+    std::size_t smallest = std::numeric_limits<std::size_t>::max();
+    for (int tries = 0; tries < 40 && smallest > 10; ++tries) {
+        tiles = collapseWave(columns, rows, rng);
+        if (tiles.empty())
+            continue;
+        findBlobs();
+        if (blobs.size() < wanted)
+            continue;
+        const std::size_t largest = std::max_element(blobs.begin(), blobs.end(), [](const Blob& a, const Blob& b) { return a.tiles.size() < b.tiles.size(); })->tiles.size();
+        if (largest < smallest) {
+            smallest = largest;
+            best = std::move(tiles);
+        }
+    }
+    if (best.empty())
+        return layoutScatter(d, rng);
+    tiles = std::move(best);
+    findBlobs();
+
+    // Turn the tiles into cells.
+    const auto corner = [&](Point p) { return Point{origin.x + p.x * Side, origin.y + p.y * Side}; };
+    for (const Blob& blob : blobs) {
+        const bool cut = rng.chance(35);
+        std::vector<Point> cells;
+        for (const Point p : blob.tiles) {
+            const auto shut = [&](std::size_t side) { return tile(p).sides[side] != Socket::Open; };
+            const int x0 = shut(2), y0 = shut(3), x1 = Side - 1 - shut(0), y1 = Side - 1 - shut(1);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    const bool atCorner = ((x == x0 && shut(2)) || (x == x1 && shut(0))) && ((y == y0 && shut(3)) || (y == y1 && shut(1)));
+                    if (!cut || !atCorner)
+                        cells.push_back({corner(p).x + x, corner(p).y + y});
+                }
+        }
+        int x0 = columns, y0 = rows, x1 = 0, y1 = 0;
+        for (const Point p : blob.tiles)
+            x0 = std::min(x0, p.x), y0 = std::min(y0, p.y), x1 = std::max(x1, p.x), y1 = std::max(y1, p.y);
+        const bool box = static_cast<int>(blob.tiles.size()) == (x1 - x0 + 1) * (y1 - y0 + 1);
+        addRoom(d, std::move(cells), !box ? Shape::Composite : cut ? Shape::Octagon : Shape::Rectangle);
+    }
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x)
+            for (std::size_t side = 0; side < 4; ++side) {
+                const int width = passageWidth(tile({x, y}).sides[side]);
+                const Point dir = Directions[side], c = corner({x, y});
+                // From the middle of the tile to its side.
+                for (int along = 0; along < Side && width > 0; ++along)
+                    for (int across = 3 - width / 2; across < 3 - width / 2 + width; ++across) {
+                        const bool beyond = dir.x + dir.y > 0 ? along >= 3 - width / 2 : along < 3 - width / 2 + width;
+                        const Point p{c.x + (dir.x != 0 ? along : across), c.y + (dir.x != 0 ? across : along)};
+                        if (beyond && !d.isFloor(p.x, p.y))
+                            d.cells[d.index(p.x, p.y)] = Cell::Corridor;
+                    }
+            }
+
+    // Register what the passages connect, from one door to all the others.
+    std::vector<int> group(d.rooms.size());
+    std::iota(group.begin(), group.end(), 0);
+    const auto join = [&](int a, int b) {
+        const int from = group[static_cast<std::size_t>(a)], to = group[static_cast<std::size_t>(b)];
+        std::replace(group.begin(), group.end(), from, to);
+        return from != to;
+    };
+    Mask passages(d.width, d.height);
+    for (int y = 0; y < d.height; ++y)
+        for (int x = 0; x < d.width; ++x)
+            passages.set(x, y, d.at(x, y) == Cell::Corridor);
+
+    struct Opening {
+        Point inside, outside;
+        int room, width;
+    };
+    std::vector<Opening> doors;
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x)
+            for (std::size_t side = 0; side < 4 && tile({x, y}).room; ++side)
+                if (const int width = passageWidth(tile({x, y}).sides[side])) {
+                    const Point c = corner({x, y}), dir = Directions[side];
+                    Point out{c.x + 3, c.y + 3};
+                    while (d.at(out.x, out.y) == Cell::Room)
+                        out = {out.x + dir.x, out.y + dir.y};
+                    const Point in{out.x - dir.x, out.y - dir.y};
+                    doors.push_back({in, out, d.roomAt(in.x, in.y), width});
+                }
+
+    for (const auto& network : components(passages)) {
+        Mask mask(d.width, d.height);
+        for (const Point p : network)
+            mask.set(p.x, p.y, true);
+        std::vector<Opening> ends;
+        for (const Opening& door : doors)
+            if (mask.at(door.outside.x, door.outside.y))
+                ends.push_back(door);
+        if (ends.empty()) { // a ring which leads nowhere
+            for (const Point p : network)
+                d.cells[d.index(p.x, p.y)] = Cell::Rock;
+            continue;
+        }
+        std::vector<int> parent(d.cells.size(), -1);
+        std::vector<Point> queue{ends[0].outside};
+        parent[d.index(queue[0].x, queue[0].y)] = static_cast<int>(d.index(queue[0].x, queue[0].y));
+        for (std::size_t i = 0; i < queue.size(); ++i)
+            for (const Point dir : Directions) {
+                const Point n{queue[i].x + dir.x, queue[i].y + dir.y};
+                if (mask.at(n.x, n.y) && parent[d.index(n.x, n.y)] < 0) {
+                    parent[d.index(n.x, n.y)] = static_cast<int>(d.index(queue[i].x, queue[i].y));
+                    queue.push_back(n);
+                }
+            }
+        for (std::size_t i = 1; i < ends.size(); ++i) {
+            Corridor c;
+            c.from = ends[i].room;
+            c.to = ends[0].room;
+            c.width = ends[i].width;
+            c.path.push_back(ends[i].inside);
+            for (Point p = ends[i].outside; p != ends[0].outside;) {
+                c.path.push_back(p);
+                const int up = parent[d.index(p.x, p.y)];
+                p = {up % d.width, up / d.width};
+            }
+            c.path.push_back(ends[0].outside);
+            c.path.push_back(ends[0].inside);
+            ++d.rooms[static_cast<std::size_t>(c.from)].degree;
+            ++d.rooms[static_cast<std::size_t>(c.to)].degree;
+            join(c.from, c.to);
+            d.corridors.push_back(std::move(c));
+        }
+    }
+
+    // Tiles do not ensure that all is connected: link the closest parts.
+    struct Pair {
+        int dist;
+        Link link;
+    };
+    std::vector<Pair> pairs;
+    const int count = static_cast<int>(d.rooms.size());
+    for (int a = 0; a < count; ++a)
+        for (int b = a + 1; b < count; ++b)
+            pairs.push_back({distance2(d.rooms[static_cast<std::size_t>(a)].center, d.rooms[static_cast<std::size_t>(b)].center), {a, b}});
+    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& l, const Pair& r) { return l.dist < r.dist; });
+    std::vector<Link> links;
+    for (const Pair& pair : pairs)
+        if (join(pair.link.a, pair.link.b))
+            links.push_back(pair.link);
+    return links;
 }
 
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
