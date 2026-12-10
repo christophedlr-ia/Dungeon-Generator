@@ -30,6 +30,7 @@ void layoutAggregation(Dungeon& d, Rng& rng);
 // Gives the rooms their roles as well.
 std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng);
 std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng);
+std::vector<Link> layoutDiamondSquare(Dungeon& d, Rng& rng);
 // Opens the passages that no corridor has reached.
 void joinMaze(Dungeon& d);
 

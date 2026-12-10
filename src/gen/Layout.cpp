@@ -1221,6 +1221,98 @@ std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng)
     return spanningTree(d);
 }
 
+// Diamond-square: a fractal terrain. Caves fill its valleys, and the rooms are
+// built on its plateaus.
+std::vector<Link> layoutDiamondSquare(Dungeon& d, Rng& rng)
+{
+    const int area = d.width * d.height;
+
+    // Starts from a coarse lattice, then halves it again and again: the middle
+    // of four points is their mean, give or take a random amount which shrinks
+    // along with the lattice.
+    constexpr int Coarse = 16;
+    const int w = (d.width + Coarse - 1) / Coarse * Coarse + 1, h = (d.height + Coarse - 1) / Coarse * Coarse + 1;
+    std::vector<int> terrain(static_cast<std::size_t>(w * h), 0);
+    const auto height = [&](int x, int y) -> int& { return terrain[static_cast<std::size_t>(y * w + x)]; };
+    for (int y = 0; y < h; y += Coarse)
+        for (int x = 0; x < w; x += Coarse)
+            height(x, y) = rng.range(-1000, 1000);
+    int roughness = 900;
+    for (int half = Coarse / 2; half > 0; half /= 2, roughness = roughness * 55 / 100) {
+        const auto settle = [&](int x, int y, const Point (&around)[4]) {
+            int sum = 0, count = 0;
+            for (const Point offset : around) {
+                const int nx = x + offset.x * half, ny = y + offset.y * half;
+                if (nx >= 0 && ny >= 0 && nx < w && ny < h)
+                    sum += height(nx, ny), ++count;
+            }
+            height(x, y) = sum / count + rng.range(-roughness, roughness);
+        };
+        static constexpr Point diagonals[4] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+        // Diamond step: the centre of each square.
+        for (int y = half; y < h; y += 2 * half)
+            for (int x = half; x < w; x += 2 * half)
+                settle(x, y, diagonals);
+        // Square step: the middle of each side.
+        for (int y = 0; y < h; y += half)
+            for (int x = y / half % 2 == 0 ? half : 0; x < w; x += 2 * half)
+                settle(x, y, Directions);
+    }
+
+    std::vector<int> sorted;
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x) {
+            // Rises towards the rim, so that no valley is cut straight.
+            const int rim = std::min({x, y, d.width - 1 - x, d.height - 1 - y}) - Border;
+            height(x, y) += std::max(0, 3 - rim) * 500;
+            sorted.push_back(height(x, y));
+        }
+    std::sort(sorted.begin(), sorted.end());
+    const auto level = [&](int percent) { return sorted[sorted.size() * static_cast<std::size_t>(percent) / 100]; };
+    const int valley = level(34), lake = level(12), plateau = level(55);
+
+    Mask low(d.width, d.height);
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x)
+            low.set(x, y, height(x, y) < valley);
+    smoothCave(low);
+    for (int y = 0; y < d.height; ++y)
+        for (int x = 0; x < d.width; ++x)
+            if (x < Border || y < Border || x >= d.width - Border || y >= d.height - Border)
+                low.set(x, y, false);
+
+    // The valleys too large for a single cave are split along their heights.
+    constexpr std::size_t Largest = 130;
+    auto valleys = components(low);
+    for (std::size_t i = 0; i < valleys.size(); ++i) {
+        std::vector<Point> cells = valleys[i];
+        if (cells.size() < 20)
+            continue;
+        if (cells.size() <= Largest) {
+            const bool flooded = rng.chance(60);
+            for (const Point p : cells)
+                d.water[d.index(p.x, p.y)] = flooded && height(p.x, p.y) < lake;
+            addRoom(d, std::move(cells), Shape::Cave);
+            continue;
+        }
+        std::stable_sort(cells.begin(), cells.end(), [&](Point a, Point b) { return height(a.x, a.y) < height(b.x, b.y); });
+        Mask bottom(d.width, d.height);
+        for (std::size_t n = 0; n < cells.size() * 9 / 10; ++n)
+            bottom.set(cells[n].x, cells[n].y, true);
+        for (auto& part : components(bottom))
+            valleys.push_back(std::move(part));
+    }
+
+    const std::size_t wanted = d.rooms.size() + static_cast<std::size_t>(area / 330);
+    for (int tries = area / 6; tries > 0 && d.rooms.size() < wanted; --tries) {
+        const Rect box = randomBox(d, 5, 10, rng);
+        // For want of a plateau, the slopes will do.
+        if (tries < area / 12 || height(box.x + box.w / 2, box.y + box.h / 2) > plateau)
+            tryRoom(d, box, 2, rng);
+    }
+    return spanningTree(d);
+}
+
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
     const int n = static_cast<int>(d.rooms.size());

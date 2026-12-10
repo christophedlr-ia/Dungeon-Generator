@@ -40,6 +40,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `G` | Grammaire générative : quartiers à thème menant à la salle du trône | | | |
 | `X` | Bruit de Simplex : galeries sinueuses de grotte en grotte | | | |
 | `T` | Backtracking récursif : longs couloirs tortueux, demi-tours rares | | | |
+| `Q` | Diamond-Square : terrain fractal, grottes dans les vallées et salles bâties sur les plateaux | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 

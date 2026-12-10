@@ -38,6 +38,7 @@ Dungeon generate(const Seed& seed)
     case Algorithm::Aggregation: layoutAggregation(d, layout); break;
     case Algorithm::Grammar: links = layoutGrammar(d, layout); break;
     case Algorithm::Simplex: links = layoutSimplex(d, layout); break;
+    case Algorithm::DiamondSquare: links = layoutDiamondSquare(d, layout); break;
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);
