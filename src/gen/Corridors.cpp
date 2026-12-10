@@ -76,6 +76,23 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
 
 } // namespace
 
+void carveCorridor(Dungeon& d, const Corridor& c, bool natural)
+{
+    const int lo = -(c.width - 1) / 2, hi = c.width / 2;
+    for (const Point p : c.path)
+        for (int y = p.y + lo; y <= p.y + hi; ++y)
+            for (int x = p.x + lo; x <= p.x + hi; ++x) {
+                // Inside rooms the walls stay as they are: only the cell
+                // of the path itself may open them.
+                const bool pathInRoom = d.roomAt(p.x, p.y) >= 0;
+                if (d.isFloor(x, y) || pathInRoom)
+                    continue;
+                d.cells[d.index(x, y)] = Cell::Corridor;
+                if (natural)
+                    d.smoothness[d.index(x, y)] = 2;
+            }
+}
+
 void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
 {
     for (const Link& link : links) {
@@ -88,22 +105,10 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
         c.to = link.b;
         const int roll = rng.range(0, 99);
         c.width = roll < 45 ? 1 : roll < 80 ? 2 : 3;
-        const bool winding = natural || rng.chance(25);
+        const bool winding = natural || d.seed.algorithm == Algorithm::RandomWalk || rng.chance(25);
         c.path = findPath(d, from, to, winding, static_cast<std::uint32_t>(rng.next()));
 
-        const int lo = -(c.width - 1) / 2, hi = c.width / 2;
-        for (const Point p : c.path)
-            for (int y = p.y + lo; y <= p.y + hi; ++y)
-                for (int x = p.x + lo; x <= p.x + hi; ++x) {
-                    // Inside rooms the walls stay as they are: only the cell
-                    // of the path itself may open them.
-                    const bool pathInRoom = d.roomAt(p.x, p.y) >= 0;
-                    if (d.isFloor(x, y) || pathInRoom)
-                        continue;
-                    d.cells[d.index(x, y)] = Cell::Corridor;
-                    if (natural)
-                        d.smoothness[d.index(x, y)] = 2;
-                }
+        carveCorridor(d, c, natural);
         ++from.degree;
         ++to.degree;
         d.corridors.push_back(std::move(c));

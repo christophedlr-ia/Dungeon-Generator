@@ -8,7 +8,7 @@
 namespace dg {
 
 namespace {
-constexpr std::string_view AlgorithmLetters = "BDCV";
+constexpr std::string_view AlgorithmLetters = "BDCVR";
 constexpr std::string_view SizeLetters = "PMG";
 constexpr std::string_view Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 } // namespace

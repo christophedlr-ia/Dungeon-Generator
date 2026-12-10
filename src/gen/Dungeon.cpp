@@ -27,7 +27,7 @@ std::string Dungeon::ascii() const
 
 const char* label(Shape shape)
 {
-    static const char* const names[] = {"rectangle", "octogone", "ellipse", "losange", "croix", "équerre", "té", "anneau", "composite", "caverne", "polygone"};
+    static const char* const names[] = {"rectangle", "octogone", "ellipse", "losange", "croix", "équerre", "té", "anneau", "composite", "caverne", "polygone", "irrégulière"};
     return names[static_cast<int>(shape)];
 }
 
@@ -40,7 +40,7 @@ const char* label(Role role)
 
 const char* label(Algorithm algorithm)
 {
-    static const char* const names[] = {"Partition", "Dispersion", "Cavernes", "Voronoï"};
+    static const char* const names[] = {"Partition", "Dispersion", "Cavernes", "Voronoï", "Marche aléatoire"};
     return names[static_cast<int>(algorithm)];
 }
 

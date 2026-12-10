@@ -17,8 +17,8 @@ constexpr Point Directions[4] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
 enum class Cell : std::uint8_t { Rock, Room, Corridor };
 
-enum class Shape { Rectangle, Octagon, Ellipse, Diamond, Cross, Corner, Tee, Ring, Composite, Cave, Polygon };
-constexpr int ShapeCount = 11;
+enum class Shape { Rectangle, Octagon, Ellipse, Diamond, Cross, Corner, Tee, Ring, Composite, Cave, Polygon, Ragged };
+constexpr int ShapeCount = 12;
 
 enum class Role { Entrance, Boss, Treasure, Hall, Crypt, Library, Ritual, Ossuary, Flooded, Guard, Grotto };
 

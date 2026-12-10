@@ -10,7 +10,7 @@ namespace dg {
 
 namespace {
 constexpr float Left = 26.f, Inner = Panel::Width - 2.f * Left;
-constexpr float SeedY = 154.f, AlgorithmY = 336.f, SizeY = 472.f, FactsY = 546.f;
+constexpr float SeedY = 154.f, AlgorithmY = 336.f, SizeY = 494.f, FactsY = 568.f;
 } // namespace
 
 Panel::Panel(const Fonts& fonts, Actions actions)
@@ -42,8 +42,9 @@ Panel::Panel(const Fonts& fonts, Actions actions)
     m_buttons.push_back({{{Left, SeedY + 116.f}, {Inner, 50.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
     for (int i = 0; i < AlgorithmCount; ++i) {
         const auto algorithm = static_cast<Algorithm>(i);
-        const sf::Vector2f position{Left + static_cast<float>(i % 2) * (half + 8.f), AlgorithmY + 24.f + static_cast<float>(i / 2) * 39.f};
-        m_buttons.push_back({{position, {half, 34.f}}, label(algorithm), [this, algorithm] { m_actions.setAlgorithm(algorithm); },
+        const sf::Vector2f position{Left + static_cast<float>(i % 2) * (half + 8.f), AlgorithmY + 24.f + static_cast<float>(i / 2) * 34.f};
+        const bool alone = i % 2 == 0 && i + 1 == AlgorithmCount; // takes the whole row
+        m_buttons.push_back({{position, {alone ? Inner : half, 29.f}}, label(algorithm), [this, algorithm] { m_actions.setAlgorithm(algorithm); },
             [this, algorithm] { return m_current.algorithm == algorithm; }});
     }
     for (int i = 0; i < 3; ++i) {
@@ -52,8 +53,8 @@ Panel::Panel(const Fonts& fonts, Actions actions)
         m_buttons.push_back({{{x, SizeY + 24.f}, {third, 34.f}}, label(size), [this, size] { m_actions.setSize(size); },
             [this, size] { return m_current.size == size; }});
     }
-    m_buttons.push_back({{{Left, FactsY + 158.f}, {half, 34.f}}, "Nom des salles", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
-    m_buttons.push_back({{{Left + half + 8.f, FactsY + 158.f}, {half, 34.f}}, "Recentrer", [this] { m_actions.recenter(); }, {}});
+    m_buttons.push_back({{{Left, FactsY + 144.f}, {half, 34.f}}, "Nom des salles", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
+    m_buttons.push_back({{{Left + half + 8.f, FactsY + 144.f}, {half, 34.f}}, "Recentrer", [this] { m_actions.recenter(); }, {}});
 }
 
 void Panel::show(const Dungeon& d)
@@ -177,8 +178,8 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     heading("Graine", SeedY);
     m_seed.draw(target, m_fonts.bold, m_seedRect, m_time);
     heading("Algorithme", AlgorithmY);
-    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur"};
-    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 102.f}, theme::Muted);
+    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant"};
+    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 125.f}, theme::Muted);
     heading("Taille", SizeY);
     heading("Registre", FactsY);
     float y = FactsY + 26.f;
@@ -186,12 +187,12 @@ void Panel::draw(sf::RenderTarget& target, float height) const
         drawText(target, m_fonts.regular, utf8(name), 17, {Left, y}, theme::Muted);
         sf::Text text(m_fonts.bold, utf8(value), 17);
         drawText(target, m_fonts.bold, utf8(value), 17, {Width - Left - text.getLocalBounds().size.x - 2.f, y}, theme::Text);
-        y += 25.f;
+        y += 22.f;
     }
     for (const Button& b : m_buttons)
         drawButton(target, b);
 
-    if (height > 830.f) {
+    if (height > 840.f) {
         drawOrnament(target, cx, height - 78.f, Inner / 2.f, theme::Bronze);
         drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 66.f}, theme::Muted, Align::Center);
         drawText(target, m_fonts.regular, utf8("N : nouveau · R : recentrer · F11 : plein écran"), 15, {cx, height - 44.f}, theme::Muted, Align::Center);

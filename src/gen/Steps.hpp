@@ -17,10 +17,14 @@ std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);
 std::vector<Link> layoutScatter(Dungeon& d, Rng& rng);
 std::vector<Link> layoutCavern(Dungeon& d, Rng& rng);
 std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng);
+// Digs its own corridors: there is nothing left to link.
+void layoutRandomWalk(Dungeon& d, Rng& rng);
 
 // Adds a few loops, so that the dungeon is not a plain tree.
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng);
 
+// Digs along the path of the corridor, up to the room walls.
+void carveCorridor(Dungeon& d, const Corridor& corridor, bool natural);
 void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng);
 void placeDoors(Dungeon& d, Rng& rng);
 void assignRoles(Dungeon& d, Rng& rng);

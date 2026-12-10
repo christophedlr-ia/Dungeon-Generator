@@ -36,8 +36,16 @@ void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
     room.bounds = {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
     const int n = static_cast<int>(cells.size());
     const Point centroid{sx / n, sy / n};
-    room.center = *std::min_element(cells.begin(), cells.end(),
-        [&](Point a, Point b) { return distance2(a, centroid) < distance2(b, centroid); });
+    const auto offCenter = [&](Point p) {
+        int score = distance2(p, centroid);
+        // Ragged rooms are full of nooks: their centre must stand clear of the walls.
+        if (shape == Shape::Ragged)
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    score += d.roomAt(p.x + dx, p.y + dy) == room.id ? 0 : 1000;
+        return score;
+    };
+    room.center = *std::min_element(cells.begin(), cells.end(), [&](Point a, Point b) { return offCenter(a) < offCenter(b); });
     room.cells = std::move(cells);
     d.rooms.push_back(std::move(room));
 }
@@ -267,6 +275,89 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
     return spanningTree(d);
 }
 
+void layoutRandomWalk(Dungeon& d, Rng& rng)
+{
+    const int area = d.width * d.height;
+    const int wanted = area / 260;
+    constexpr int Margin = Border + 2;
+    const auto inMap = [&](Point p) { return p.x >= Margin && p.y >= Margin && p.x < d.width - Margin && p.y < d.height - Margin; };
+    const auto clear = [&](Point p, int radius) {
+        for (int y = p.y - radius; y <= p.y + radius; ++y)
+            for (int x = p.x - radius; x <= p.x + radius; ++x)
+                if (d.isFloor(x, y))
+                    return false;
+        return true;
+    };
+
+    // Drunkard's walk: short wanderings from the same point hollow out a room.
+    const auto digRoom = [&](Point start) {
+        Mask mask(d.width, d.height);
+        mask.fill(start.x - 1, start.y - 1, 3, 3, true);
+        std::vector<Point> cells{start};
+        const int target = rng.range(26, 95);
+        for (int walk = 0; walk < 60 && static_cast<int>(cells.size()) < target; ++walk) {
+            Point p = start;
+            for (int step = 0; step < 40; ++step) {
+                const Point dir = Directions[rng.range(0, 3)];
+                const Point n{p.x + dir.x, p.y + dir.y};
+                if (!inMap(n) || !clear(n, 2))
+                    continue;
+                p = n;
+                if (!mask.at(p.x, p.y)) {
+                    mask.set(p.x, p.y, true);
+                    cells.push_back(p);
+                }
+            }
+        }
+        // Remove the lone pillars and the thinnest walls.
+        for (int pass = 0; pass < 2; ++pass) {
+            const Mask old = mask;
+            for (int y = Margin; y < d.height - Margin; ++y)
+                for (int x = Margin; x < d.width - Margin; ++x) {
+                    int floors = 0;
+                    for (const Point dir : Directions)
+                        floors += old.at(x + dir.x, y + dir.y);
+                    if (floors >= 3 && clear({x, y}, 2))
+                        mask.set(x, y, true);
+                }
+        }
+        addRoom(d, components(mask).front(), Shape::Ragged);
+    };
+
+    digRoom({d.width / 2 + rng.range(-8, 8), d.height / 2 + rng.range(-6, 6)});
+    int current = 0;
+    for (int attempt = 0; attempt < 3000 && static_cast<int>(d.rooms.size()) < wanted; ++attempt) {
+        // Stagger away from a room, with a vague sense of direction.
+        std::vector<Point> path{rng.pick(d.rooms[static_cast<std::size_t>(current)].cells)};
+        const int heading = rng.range(0, 3), length = rng.range(14, 36);
+        for (int step = 0; step < length; ++step) {
+            const int roll = rng.range(0, 99);
+            const int turn = roll < 50 ? 0 : roll < 72 ? 1 : roll < 94 ? 3 : 2;
+            const Point dir = Directions[(heading + turn) % 4];
+            const Point n{path.back().x + dir.x, path.back().y + dir.y};
+            if (inMap(n))
+                path.push_back(n);
+        }
+        const bool found = clear(path.back(), 6);
+        if (found) {
+            const Point end = path.back();
+            digRoom(end);
+            Corridor c;
+            c.from = current;
+            c.to = static_cast<int>(d.rooms.size()) - 1;
+            const int roll = rng.range(0, 99);
+            c.width = roll < 45 ? 1 : roll < 80 ? 2 : 3;
+            c.path = std::move(path);
+            carveCorridor(d, c, false);
+            ++d.rooms[static_cast<std::size_t>(c.from)].degree;
+            ++d.rooms[static_cast<std::size_t>(c.to)].degree;
+            d.corridors.push_back(std::move(c));
+        }
+        // Carry on from the new room, or start again from any other one.
+        current = found && rng.chance(70) ? static_cast<int>(d.rooms.size()) - 1 : rng.range(0, static_cast<int>(d.rooms.size()) - 1);
+    }
+}
+
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
     const int n = static_cast<int>(d.rooms.size());
@@ -278,7 +369,9 @@ void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
     for (int a = 0; a < n; ++a)
         for (int b = a + 1; b < n; ++b) {
             const bool known = std::any_of(links.begin(), links.end(),
-                [&](const Link& l) { return (l.a == a && l.b == b) || (l.a == b && l.b == a); });
+                [&](const Link& l) { return (l.a == a && l.b == b) || (l.a == b && l.b == a); })
+                || std::any_of(d.corridors.begin(), d.corridors.end(),
+                    [&](const Corridor& c) { return (c.from == a && c.to == b) || (c.from == b && c.to == a); });
             if (!known)
                 candidates.push_back({distance2(d.rooms[static_cast<std::size_t>(a)].center, d.rooms[static_cast<std::size_t>(b)].center), {a, b}});
         }

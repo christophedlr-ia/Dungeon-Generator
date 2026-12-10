@@ -29,6 +29,7 @@ Dungeon generate(const Seed& seed)
     case Algorithm::Scatter: links = layoutScatter(d, layout); break;
     case Algorithm::Cavern: links = layoutCavern(d, layout); break;
     case Algorithm::Voronoi: links = layoutVoronoi(d, layout); break;
+    case Algorithm::RandomWalk: layoutRandomWalk(d, layout); break;
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);

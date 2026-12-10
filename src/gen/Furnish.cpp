@@ -387,6 +387,12 @@ void assignRoles(Dungeon& d, Rng& rng)
             // Rings have a core of rock instead of a centre.
             if (r.role == Role::Ritual && r.shape == Shape::Ring)
                 r.role = Role::Crypt;
+            // The circle needs some room around the centre.
+            if (r.role == Role::Ritual && r.shape == Shape::Ragged)
+                for (int dy = -2; dy <= 2; ++dy)
+                    for (int dx = -2; dx <= 2; ++dx)
+                        if (d.roomAt(r.center.x + dx, r.center.y + dy) != r.id)
+                            r.role = Role::Ossuary;
         }
     }
     boss->role = Role::Boss;

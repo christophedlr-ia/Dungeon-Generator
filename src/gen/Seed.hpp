@@ -6,8 +6,8 @@
 
 namespace dg {
 
-enum class Algorithm { Partition, Scatter, Cavern, Voronoi };
-constexpr int AlgorithmCount = 4;
+enum class Algorithm { Partition, Scatter, Cavern, Voronoi, RandomWalk };
+constexpr int AlgorithmCount = 5;
 
 enum class DungeonSize { Small, Medium, Large };
 
