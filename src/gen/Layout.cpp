@@ -3,8 +3,10 @@
 #include "gen/Wave.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <limits>
 #include <numeric>
+#include <string>
 
 namespace dg {
 
@@ -680,6 +682,119 @@ std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
         if (join(pair.link.a, pair.link.b))
             links.push_back(pair.link);
     return links;
+}
+
+void layoutLSystem(Dungeon& d, Rng& rng)
+{
+    const int usual = d.width * d.height / 250;
+    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
+
+    // A: bud, F: forward, R: room, + and -: turn, []: branch. A bud becomes one
+    // of the rules of its species, all equally likely.
+    static const std::vector<std::vector<std::string>> species{
+        {"FR[+A][-A]FRA", "FRFR[+A][-A]A", "FR[+A]FR[-A]A"},     // bush: opposite branches
+        {"FR[+A]FR[-A]FRA", "FR[-A]FR[+A]FRA", "FRFRA"},          // fern: alternate branches
+        {"FR[-A]+FRA", "FR[+A]FRA", "FR+FR[-A]A", "FR[+A]-FRA"},  // bramble: winding stems
+    };
+    const auto& rules = rng.pick(species);
+    const auto grow = [&](std::string text) {
+        for (int generation = 0; generation < 5; ++generation) {
+            std::string next;
+            for (const char c : text) {
+                if (c == 'A')
+                    next += rng.pick(rules);
+                else
+                    next += c;
+            }
+            text = std::move(next);
+        }
+        return text;
+    };
+
+    // Reads the text while drawing. Each branch gets a turtle of its own and
+    // they all grow together, so that none takes the room of the others.
+    struct Turtle {
+        std::size_t next;       // symbol to read
+        int heading, depth;
+        int room;               // last room met
+        std::vector<Point> path; // dug since that room
+    };
+    const auto follow = [&](const std::string& text, int root, int heading, int depth) {
+        std::deque<Turtle> turtles;
+        turtles.push_back({0, heading, depth, root, {d.rooms[static_cast<std::size_t>(root)].center}});
+        while (!turtles.empty() && d.rooms.size() < wanted) {
+            Turtle t = std::move(turtles.front());
+            turtles.pop_front();
+            bool alive = true, pause = false;
+            while (alive && !pause) {
+                const char symbol = t.next < text.size() ? text[t.next++] : ']';
+                if (symbol == ']') {
+                    alive = false;
+                } else if (symbol == '+' || symbol == '-') {
+                    t.heading = (t.heading + (symbol == '+' ? 1 : 3)) % 4;
+                } else if (symbol == '[') {
+                    Turtle branch = t;
+                    ++branch.depth;
+                    turtles.push_back(std::move(branch));
+                    for (int level = 1; level > 0; ++t.next)
+                        level += text[t.next] == '[' ? 1 : text[t.next] == ']' ? -1 : 0;
+                } else if (symbol == 'F') {
+                    for (int left = rng.range(5, 8); left > 0 && alive; --left) {
+                        const Point dir = Directions[t.heading], n{t.path.back().x + dir.x, t.path.back().y + dir.y};
+                        alive = n.x >= Border + 3 && n.y >= Border + 3 && n.x < d.width - Border - 3 && n.y < d.height - Border - 3;
+                        for (int dy = -2; dy <= 2; ++dy)
+                            for (int dx = -2; dx <= 2; ++dx) {
+                                const int room = d.roomAt(n.x + dx, n.y + dy);
+                                alive = alive && (room < 0 || room == t.room);
+                            }
+                        if (alive)
+                            t.path.push_back(n);
+                    }
+                    // A hindered stem still tries to bloom where it stopped.
+                    if (!alive && t.path.size() > 1) {
+                        alive = true;
+                        t.next = text.find('R', t.next);
+                    }
+                } else if (symbol == 'R') {
+                    pause = true;
+                    const Point p = t.path.back();
+                    // The trunk carries the largest rooms and corridors.
+                    const int largest = t.depth <= 1 ? 12 : t.depth == 2 ? 10 : 8;
+                    const int w = rng.range(5, largest), h = rng.range(5, std::min(largest, 9));
+                    if (!tryRoom(d, {p.x - w / 2, p.y - h / 2, w, h}, 2, rng))
+                        continue;
+                    Corridor c;
+                    c.from = t.room;
+                    c.to = static_cast<int>(d.rooms.size()) - 1;
+                    c.width = t.depth <= 1 ? 3 : t.depth == 2 ? 2 : 1;
+                    c.path = std::move(t.path);
+                    const Point center = d.rooms.back().center;
+                    for (Point q = c.path.back(); q != center;) {
+                        if (q.x != center.x)
+                            q.x += q.x < center.x ? 1 : -1;
+                        else
+                            q.y += q.y < center.y ? 1 : -1;
+                        c.path.push_back(q);
+                    }
+                    carveCorridor(d, c, false);
+                    ++d.rooms[static_cast<std::size_t>(c.from)].degree;
+                    ++d.rooms[static_cast<std::size_t>(c.to)].degree;
+                    t.room = c.to;
+                    t.path = {center};
+                    d.corridors.push_back(std::move(c));
+                }
+            }
+            if (alive)
+                turtles.push_back(std::move(t));
+        }
+    };
+
+    const int w = rng.range(8, 12), h = rng.range(8, 10);
+    tryRoom(d, {d.width / 2 - w / 2 + rng.range(-5, 5), d.height / 2 - h / 2 + rng.range(-3, 3), w, h}, 0, rng);
+    follow(grow("[A][+A][++A]-A"), 0, rng.range(0, 3), 0);
+    // New shoots, as long as the plant is too small for its pot.
+    for (int tries = 0; tries < 300 && d.rooms.size() < wanted; ++tries)
+        follow(grow("A"), rng.range(0, static_cast<int>(d.rooms.size()) - 1), rng.range(0, 3), 2);
 }
 
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)

@@ -6,8 +6,8 @@
 
 namespace dg {
 
-enum class Algorithm { Partition, Scatter, Cavern, Voronoi, RandomWalk, PrimMaze, Perlin, Wave };
-constexpr int AlgorithmCount = 8;
+enum class Algorithm { Partition, Scatter, Cavern, Voronoi, RandomWalk, PrimMaze, Perlin, Wave, LSystem };
+constexpr int AlgorithmCount = 9;
 
 // Algorithms whose dungeons are mostly made of caves.
 constexpr bool isNatural(Algorithm algorithm)
