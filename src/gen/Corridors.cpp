@@ -105,7 +105,7 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
         Room& from = d.rooms[static_cast<std::size_t>(link.a)];
         Room& to = d.rooms[static_cast<std::size_t>(link.b)];
         const bool maze = d.seed.algorithm == Algorithm::PrimMaze;
-        const bool natural = !maze && (d.seed.algorithm == Algorithm::Cavern || (from.shape == Shape::Cave && to.shape == Shape::Cave));
+        const bool natural = !maze && (isNatural(d.seed.algorithm) || (from.shape == Shape::Cave && to.shape == Shape::Cave));
 
         Corridor c;
         c.from = link.a;

@@ -10,7 +10,7 @@ namespace dg {
 
 namespace {
 constexpr float Left = 26.f, Inner = Panel::Width - 2.f * Left;
-constexpr float SeedY = 154.f, AlgorithmY = 336.f, SizeY = 494.f, FactsY = 568.f;
+constexpr float SeedY = 140.f, AlgorithmY = 318.f, SizeY = 498.f, FactsY = 568.f;
 } // namespace
 
 Panel::Panel(const Fonts& fonts, Actions actions)
@@ -42,9 +42,9 @@ Panel::Panel(const Fonts& fonts, Actions actions)
     m_buttons.push_back({{{Left, SeedY + 116.f}, {Inner, 50.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
     for (int i = 0; i < AlgorithmCount; ++i) {
         const auto algorithm = static_cast<Algorithm>(i);
-        const sf::Vector2f position{Left + static_cast<float>(i % 2) * (half + 8.f), AlgorithmY + 24.f + static_cast<float>(i / 2) * 34.f};
+        const sf::Vector2f position{Left + static_cast<float>(i % 2) * (half + 8.f), AlgorithmY + 24.f + static_cast<float>(i / 2) * 32.f};
         const bool alone = i % 2 == 0 && i + 1 == AlgorithmCount; // takes the whole row
-        m_buttons.push_back({{position, {alone ? Inner : half, 29.f}}, label(algorithm), [this, algorithm] { m_actions.setAlgorithm(algorithm); },
+        m_buttons.push_back({{position, {alone ? Inner : half, 28.f}}, label(algorithm), [this, algorithm] { m_actions.setAlgorithm(algorithm); },
             [this, algorithm] { return m_current.algorithm == algorithm; }});
     }
     for (int i = 0; i < 3; ++i) {
@@ -178,8 +178,8 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     heading("Graine", SeedY);
     m_seed.draw(target, m_fonts.bold, m_seedRect, m_time);
     heading("Algorithme", AlgorithmY);
-    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac"};
-    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 125.f}, theme::Muted);
+    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac", "Reliefs érodés, grottes et lacs"};
+    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 152.f}, theme::Muted);
     heading("Taille", SizeY);
     heading("Registre", FactsY);
     float y = FactsY + 26.f;

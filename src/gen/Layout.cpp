@@ -110,6 +110,48 @@ std::vector<Link> spanningTree(const Dungeon& d)
     return links;
 }
 
+// A few built rooms among the caves.
+void buildChambers(Dungeon& d, Rng& rng)
+{
+    const int chambers = std::max(3, d.width * d.height / 1300);
+    for (int tries = 0; tries < 200 && static_cast<int>(d.rooms.size()) < chambers; ++tries)
+        tryRoom(d, randomBox(d, 6, 11, rng), 5, rng);
+}
+
+// Rock which can be dug without touching the rooms.
+Mask freeRock(const Dungeon& d)
+{
+    Mask allowed(d.width, d.height);
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x) {
+            bool ok = true;
+            for (int dy = -2; dy <= 2 && ok; ++dy)
+                for (int dx = -2; dx <= 2 && ok; ++dx)
+                    ok = !d.isFloor(x + dx, y + dy);
+            allowed.set(x, y, ok);
+        }
+    return allowed;
+}
+
+// Perlin gradient noise, about +-5000, with `period` cells between the lattice
+// points. Integers only: floats could differ from one machine to another.
+int perlin(int x, int y, int period, std::uint32_t seed)
+{
+    using Int = std::int64_t;
+    static constexpr Point gradients[8] = {{10, 0}, {7, 7}, {0, 10}, {-7, 7}, {-10, 0}, {-7, -7}, {0, -10}, {7, -7}};
+    constexpr Int One = 1024;
+    const int lx = x / period, ly = y / period;
+    const Int fx = (2 * (x % period) + 1) * One / (2 * period), fy = (2 * (y % period) + 1) * One / (2 * period);
+    const auto corner = [&](int i, int j) -> Int {
+        const Point g = gradients[hashCell(lx + i, ly + j, seed) % 8u];
+        return g.x * (fx - i * One) + g.y * (fy - j * One);
+    };
+    const auto fade = [](Int t) { return t * t * t * (t * (6 * t - 15 * One) + 10 * One * One) / (One * One * One * One); };
+    const auto lerp = [](Int a, Int b, Int t) { return a + (b - a) * t / One; };
+    const Int u = fade(fx), v = fade(fy);
+    return static_cast<int>(lerp(lerp(corner(0, 0), corner(1, 0), u), lerp(corner(0, 1), corner(1, 1), u), v));
+}
+
 // Splits the area, digs rooms in the leaves and links both halves on the way
 // back up. Returns the rooms found below this node.
 std::vector<int> partition(Dungeon& d, const Rect& area, std::vector<Link>& links, Rng& rng)
@@ -187,22 +229,12 @@ std::vector<Link> layoutScatter(Dungeon& d, Rng& rng)
 std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
 {
     // A few built chambers, then natural caves everywhere else.
-    const int area = d.width * d.height;
-    const int chambers = std::max(3, area / 1300);
-    for (int tries = 0; tries < 200 && static_cast<int>(d.rooms.size()) < chambers; ++tries)
-        tryRoom(d, randomBox(d, 6, 11, rng), 5, rng);
-
-    Mask noise(d.width, d.height), allowed(d.width, d.height);
-    for (int y = Border; y < d.height - Border; ++y) {
-        for (int x = Border; x < d.width - Border; ++x) {
-            bool ok = true;
-            for (int dy = -2; dy <= 2 && ok; ++dy)
-                for (int dx = -2; dx <= 2 && ok; ++dx)
-                    ok = !d.isFloor(x + dx, y + dy);
-            allowed.set(x, y, ok);
-            noise.set(x, y, ok && rng.chance(50));
-        }
-    }
+    buildChambers(d, rng);
+    const Mask allowed = freeRock(d);
+    Mask noise(d.width, d.height);
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x)
+            noise.set(x, y, allowed.at(x, y) && rng.chance(50));
     for (int i = 0; i < 5; ++i) {
         smoothCave(noise);
         for (std::size_t c = 0; c < noise.cells.size(); ++c)
@@ -418,6 +450,41 @@ std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
                         d.cells[d.index(x, y)] = Cell::Corridor;
             }
         }
+    return spanningTree(d);
+}
+
+std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
+{
+    buildChambers(d, rng);
+    const Mask allowed = freeRock(d);
+
+    // The noise is a relief: the hollows are caves, the deepest ones are lakes.
+    const auto seed = static_cast<std::uint32_t>(rng.next());
+    std::vector<int> depth(d.cells.size(), 0), sorted;
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x) {
+            int value = perlin(x, y, 10, seed) + perlin(x, y, 5, seed + 1) / 3;
+            // Rises towards the rim, so that no cave is cut straight.
+            const int rim = std::min({x, y, d.width - 1 - x, d.height - 1 - y}) - Border;
+            value -= std::max(0, 4 - rim) * 900;
+            depth[d.index(x, y)] = value;
+            sorted.push_back(value);
+        }
+    std::sort(sorted.begin(), sorted.end());
+    const int shore = sorted[sorted.size() * 63 / 100], lake = sorted[sorted.size() * 84 / 100];
+
+    Mask caves(d.width, d.height);
+    for (int y = Border; y < d.height - Border; ++y)
+        for (int x = Border; x < d.width - Border; ++x)
+            caves.set(x, y, allowed.at(x, y) && depth[d.index(x, y)] > shore);
+    for (auto& cave : components(caves)) {
+        if (cave.size() < 22)
+            continue;
+        const bool flooded = rng.chance(75);
+        for (const Point p : cave)
+            d.water[d.index(p.x, p.y)] = flooded && depth[d.index(p.x, p.y)] > lake;
+        addRoom(d, std::move(cave), Shape::Cave);
+    }
     return spanningTree(d);
 }
 

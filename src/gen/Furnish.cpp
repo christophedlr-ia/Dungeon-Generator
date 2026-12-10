@@ -54,6 +54,7 @@ public:
 
     void run()
     {
+        dryLand();
         for (const Room& room : d.rooms)
             furnishRoom(room);
         corridors();
@@ -170,6 +171,20 @@ private:
                 d.water[d.index(p.x, p.y)] = interior(p) && n >= 5;
             }
         }
+    }
+
+    // The lakes of the layout spare the ways and the rooms which matter.
+    void dryLand()
+    {
+        for (const Corridor& c : d.corridors)
+            for (const Point p : c.path)
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        d.water[d.index(p.x + dx, p.y + dy)] = 0;
+        for (const Room& room : d.rooms)
+            if (room.role == Role::Entrance || room.role == Role::Boss || room.role == Role::Treasure)
+                for (const Point p : room.cells)
+                    d.water[d.index(p.x, p.y)] = 0;
     }
 
     void pillars(const Room& room)
@@ -427,7 +442,7 @@ std::string dungeonName(Algorithm algorithm, Rng& rng)
     static const std::vector<std::string> middle{"", "", "a", "o", "ra", "gu", "the", "xi", "du"};
     static const std::vector<std::string> end{"goth", "zar", "keth", "mir", "dûn", "rath", "nax", "thul", "vane", "grim", "loth"};
 
-    const std::string place = rng.pick(algorithm == Algorithm::Cavern ? wild : built);
+    const std::string place = rng.pick(isNatural(algorithm) ? wild : built);
     const std::string first = rng.pick(start);
     const std::string owner = first + rng.pick(middle) + rng.pick(end);
     const bool vowel = std::string("AEIOU").find(first[0]) != std::string::npos;
