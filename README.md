@@ -48,7 +48,8 @@ Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sél
 
 Le bouton *Exporter* (ou `E`) enregistre le donjon affiché dans `~/Dungeon-Generator`, au
 format `dungeon-map` : une carte pour un jeu, ou une base que d'autres générateurs
-enrichissent dans n'importe quel ordre. L'export fonctionne aussi sans fenêtre :
+enrichissent dans n'importe quel ordre. Il contient la structure (salles, couloirs, roche,
+portes), sans le mobilier ni les lumières. L'export fonctionne aussi sans fenêtre :
 
 ```sh
 ./build/dungeon-generator --export donjon.json BM-ABC   # « - » écrit sur la sortie standard

@@ -36,7 +36,7 @@
     },
     "base": {
       "type": "object",
-      "required": ["generator", "name", "seed", "entrance", "boss", "grid", "rooms", "corridors", "doors", "entities", "lights"],
+      "required": ["generator", "name", "seed", "entrance", "boss", "grid", "rooms", "corridors", "doors"],
       "properties": {
         "generator": {"$ref": "#/$defs/generator"},
         "name": {"type": "string"},
@@ -131,44 +131,15 @@
               "rooms": {"description": "Rooms next to the door.", "type": "array", "items": {"$ref": "#/$defs/id"}}
             }
           }
-        },
-        "entities": {
-          "type": "array",
-          "items": {
-            "allOf": [{"$ref": "#/$defs/entity"}],
-            "required": ["cell", "room", "mount", "solid", "size", "mirrored", "rotation", "variant"],
-            "properties": {
-              "id": {"$ref": "#/$defs/id"},
-              "mount": {"enum": ["floor", "wall"]},
-              "mirrored": {"type": "boolean"},
-              "variant": {"description": "Random number to pick an appearance with.", "type": "integer", "minimum": 0}
-            }
-          }
-        },
-        "lights": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["id", "type", "x", "y", "radius", "color", "intensity"],
-            "properties": {
-              "id": {"$ref": "#/$defs/id"},
-              "type": {"enum": ["flame", "candle", "glow"]},
-              "x": {"type": "number"},
-              "y": {"type": "number"},
-              "radius": {"type": "number"},
-              "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"},
-              "intensity": {"type": "number"}
-            }
-          }
         }
       }
     },
     "entity": {
-      "description": "Anything set on the map, in the base as in the layers.",
+      "description": "Anything a layer sets on the map.",
       "type": "object",
       "required": ["id", "type", "x", "y"],
       "properties": {
-        "id": {"description": "Unique among the entities of the same layer, or of the base.", "type": ["integer", "string"]},
+        "id": {"description": "Unique among the entities of the same layer.", "type": ["integer", "string"]},
         "type": {"type": "string"},
         "x": {"description": "Centre, in cells.", "type": "number"},
         "y": {"type": "number"},
@@ -199,9 +170,7 @@
           "properties": {
             "rooms": {"$ref": "#/$defs/annotations"},
             "corridors": {"$ref": "#/$defs/annotations"},
-            "doors": {"$ref": "#/$defs/annotations"},
-            "entities": {"$ref": "#/$defs/annotations"},
-            "lights": {"$ref": "#/$defs/annotations"}
+            "doors": {"$ref": "#/$defs/annotations"}
           },
           "additionalProperties": false
         },
