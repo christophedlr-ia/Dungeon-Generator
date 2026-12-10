@@ -30,7 +30,8 @@ Dungeon generate(const Seed& seed)
     case Algorithm::Cavern: links = layoutCavern(d, layout); break;
     case Algorithm::Voronoi: links = layoutVoronoi(d, layout); break;
     case Algorithm::RandomWalk: layoutRandomWalk(d, layout); break;
-    case Algorithm::PrimMaze: links = layoutPrimMaze(d, layout); break;
+    case Algorithm::PrimMaze:
+    case Algorithm::Backtracking: links = layoutMaze(d, layout); break;
     case Algorithm::Perlin: links = layoutPerlin(d, layout); break;
     case Algorithm::Wave: links = layoutWave(d, layout); break;
     case Algorithm::LSystem: layoutLSystem(d, layout); break;
@@ -40,7 +41,7 @@ Dungeon generate(const Seed& seed)
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);
-    if (seed.algorithm == Algorithm::PrimMaze || seed.algorithm == Algorithm::Simplex)
+    if (isMaze(seed.algorithm) || seed.algorithm == Algorithm::Simplex)
         joinMaze(d);
     placeDoors(d, doors);
     assignRoles(d, roles);

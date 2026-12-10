@@ -40,7 +40,7 @@ const char* label(Role role)
 
 const char* label(Algorithm algorithm)
 {
-    static const char* const names[] = {"Partition", "Dispersion", "Cavernes", "Voronoï", "Marche aléatoire", "Labyrinthe de Prim", "Bruit de Perlin", "Fonction d'onde", "L-système", "Agrégation (DLA)", "Grammaire", "Bruit de Simplex"};
+    static const char* const names[] = {"Partition", "Dispersion", "Cavernes", "Voronoï", "Marche aléatoire", "Labyrinthe de Prim", "Bruit de Perlin", "Fonction d'onde", "L-système", "Agrégation (DLA)", "Grammaire", "Bruit de Simplex", "Backtracking récursif"};
     return names[static_cast<int>(algorithm)];
 }
 

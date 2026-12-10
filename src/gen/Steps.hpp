@@ -19,7 +19,8 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng);
 std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng);
 // Digs its own corridors: there is nothing left to link.
 void layoutRandomWalk(Dungeon& d, Rng& rng);
-std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng);
+// Prim or recursive backtracking, depending on the algorithm of the seed.
+std::vector<Link> layoutMaze(Dungeon& d, Rng& rng);
 std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng);
 // Digs its own corridors, and only links what they leave apart.
 std::vector<Link> layoutWave(Dungeon& d, Rng& rng);

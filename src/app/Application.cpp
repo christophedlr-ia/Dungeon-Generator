@@ -53,7 +53,7 @@ void Application::createWindow()
         m_window.create(sf::VideoMode::getDesktopMode(), title, sf::Style::Default, sf::State::Fullscreen);
     } else {
         m_window.create(sf::VideoMode({1440, 900}), title);
-        m_window.setMinimumSize(sf::Vector2u{960, 814});
+        m_window.setMinimumSize(sf::Vector2u{960, 818});
     }
     m_window.setFramerateLimit(60);
     const sf::Vector2f size(m_window.getSize());

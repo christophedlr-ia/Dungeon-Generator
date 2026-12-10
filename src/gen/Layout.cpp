@@ -430,7 +430,7 @@ void layoutRandomWalk(Dungeon& d, Rng& rng)
     }
 }
 
-std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
+std::vector<Link> layoutMaze(Dungeon& d, Rng& rng)
 {
     const int usual = d.width * d.height / 330;
     const int wanted = usual + rng.range(-usual / 4, usual / 4);
@@ -460,11 +460,17 @@ std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
             const Point start{column, row};
             if (visited.at(column, row) || !open(start, start))
                 continue;
-            // Randomised Prim: grow the maze through a random frontier passage.
+            // Prim grows the maze through a random passage of its frontier.
+            // Backtracking always takes the latest one: it goes on until it is
+            // stuck, then turns back to the last junction left unexplored.
+            const bool backtracking = d.seed.algorithm == Algorithm::Backtracking;
             std::vector<Passage> frontier, maze;
             const auto visit = [&](Point node) {
                 visited.set(node.x, node.y, true);
-                for (const Point dir : Directions) {
+                std::vector<Point> directions(std::begin(Directions), std::end(Directions));
+                if (backtracking)
+                    rng.shuffle(directions);
+                for (const Point dir : directions) {
                     const Point n{node.x + dir.x, node.y + dir.y};
                     if (n.x >= 0 && n.y >= 0 && n.x < columns && n.y < rows && !visited.at(n.x, n.y) && open(node, n))
                         frontier.push_back({node, n});
@@ -472,8 +478,8 @@ std::vector<Link> layoutPrimMaze(Dungeon& d, Rng& rng)
             };
             visit(start);
             while (!frontier.empty()) {
-                const auto pick = static_cast<std::size_t>(rng.range(0, static_cast<int>(frontier.size()) - 1));
-                std::swap(frontier[pick], frontier.back());
+                if (!backtracking)
+                    std::swap(frontier[static_cast<std::size_t>(rng.range(0, static_cast<int>(frontier.size()) - 1))], frontier.back());
                 const Passage passage = frontier.back();
                 frontier.pop_back();
                 if (visited.at(passage.to.x, passage.to.y))

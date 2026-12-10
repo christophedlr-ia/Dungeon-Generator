@@ -12,7 +12,7 @@ namespace {
 // Dijkstra over (cell, direction): the direction allows a cost on each turn.
 std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise)
 {
-    const bool maze = d.seed.algorithm == Algorithm::PrimMaze;
+    const bool maze = isMaze(d.seed.algorithm);
     const auto cellCost = [&](int x, int y) {
         const int room = d.roomAt(x, y);
         if (room == from.id || room == to.id)
@@ -82,7 +82,7 @@ void carveCorridor(Dungeon& d, const Corridor& c, bool natural)
     std::vector<Point> dig;
     for (const Point p : c.path)
         // A maze already has its passages: only the walls in the way are opened.
-        if (d.seed.algorithm != Algorithm::PrimMaze || !d.isFloor(p.x, p.y))
+        if (!isMaze(d.seed.algorithm) || !d.isFloor(p.x, p.y))
             dig.push_back(p);
     const int lo = -(c.width - 1) / 2, hi = c.width / 2;
     for (const Point p : dig)
@@ -104,7 +104,7 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
     for (const Link& link : links) {
         Room& from = d.rooms[static_cast<std::size_t>(link.a)];
         Room& to = d.rooms[static_cast<std::size_t>(link.b)];
-        const bool maze = d.seed.algorithm == Algorithm::PrimMaze;
+        const bool maze = isMaze(d.seed.algorithm);
         const bool natural = !maze && (isNatural(d.seed.algorithm) || (from.shape == Shape::Cave && to.shape == Shape::Cave));
 
         Corridor c;
