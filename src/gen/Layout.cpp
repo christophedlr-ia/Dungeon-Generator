@@ -54,8 +54,8 @@ void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
     d.rooms.push_back(std::move(room));
 }
 
-// Tries to carve a room in the given box, keeping `margin` cells of rock around.
-bool tryRoom(Dungeon& d, const Rect& box, int margin, Rng& rng)
+// Whether a room fits in the given box, with `margin` cells of rock around.
+bool isFree(const Dungeon& d, const Rect& box, int margin)
 {
     if (box.x < Border || box.y < Border || box.x + box.w > d.width - Border || box.y + box.h > d.height - Border)
         return false;
@@ -63,8 +63,11 @@ bool tryRoom(Dungeon& d, const Rect& box, int margin, Rng& rng)
         for (int x = box.x - margin; x < box.x + box.w + margin; ++x)
             if (d.isFloor(x, y))
                 return false;
+    return true;
+}
 
-    Shape shape = randomShape(box.w, box.h, rng);
+void buildRoom(Dungeon& d, const Rect& box, Shape shape, Rng& rng)
+{
     const Mask mask = buildShape(shape, box.w, box.h, rng);
     std::vector<Point> cells;
     for (int y = 0; y < mask.h; ++y)
@@ -72,6 +75,14 @@ bool tryRoom(Dungeon& d, const Rect& box, int margin, Rng& rng)
             if (mask.at(x, y))
                 cells.push_back({box.x + x, box.y + y});
     addRoom(d, std::move(cells), shape);
+}
+
+// Tries to carve a room in the given box, keeping `margin` cells of rock around.
+bool tryRoom(Dungeon& d, const Rect& box, int margin, Rng& rng)
+{
+    if (!isFree(d, box, margin))
+        return false;
+    buildRoom(d, box, randomShape(box.w, box.h, rng), rng);
     return true;
 }
 
@@ -953,6 +964,177 @@ void layoutAggregation(Dungeon& d, Rng& rng)
     }
 }
 
+// Generative grammar: the dungeon is a sentence, each word of which is a room.
+// Capitals are rewritten until none is left; [] encloses a side branch.
+std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
+{
+    struct Rule {
+        char symbol;
+        std::vector<std::string> texts; // all equally likely
+    };
+    static const std::vector<Rule> rules{
+        {'Q', {"F", "N", "S", "W", "M"}},                // quarter
+        {'F', {"g[X]h[g]", "gh[t]g", "h[g][X]g"}},       // fortress
+        {'N', {"c[o]c[X]", "h[c][c]o", "c[ct]c"}},       // necropolis
+        {'S', {"h[l]r[X]", "l[rt]h", "r[l][l]h"}},       // sanctuary
+        {'W', {"f[X]h[f]", "h[ft]f", "f[o]f"}},          // flooded quarter
+        {'M', {"n[n]n[X]", "n[nt]n", "n[o][n]n"}},       // mine
+        {'X', {"h", "g", "o", "n"}},                     // annex
+        {'A', {"g", "r", "gh"}},                         // antechamber of the throne
+    };
+    struct Word {
+        char symbol;
+        Role role;
+        int least, most; // size of the room
+        std::vector<Shape> shapes;
+    };
+    static const std::vector<Word> words{
+        {'e', Role::Entrance, 7, 9, {Shape::Octagon, Shape::Rectangle, Shape::Ellipse}},
+        {'g', Role::Guard, 6, 8, {Shape::Rectangle, Shape::Tee, Shape::Corner}},
+        {'h', Role::Hall, 8, 12, {Shape::Rectangle, Shape::Composite, Shape::Cross, Shape::Octagon, Shape::Ring}},
+        {'c', Role::Crypt, 6, 9, {Shape::Cross, Shape::Rectangle, Shape::Tee, Shape::Octagon}},
+        {'o', Role::Ossuary, 6, 8, {Shape::Ellipse, Shape::Composite, Shape::Octagon}},
+        {'l', Role::Library, 7, 10, {Shape::Rectangle, Shape::Corner, Shape::Composite}},
+        {'r', Role::Ritual, 8, 10, {Shape::Octagon, Shape::Ellipse, Shape::Diamond}},
+        {'f', Role::Flooded, 7, 10, {Shape::Ellipse, Shape::Octagon, Shape::Composite}},
+        {'n', Role::Grotto, 8, 12, {Shape::Cave}},
+        {'t', Role::Treasure, 5, 7, {Shape::Rectangle, Shape::Octagon, Shape::Diamond}},
+        {'b', Role::Boss, 10, 13, {Shape::Octagon, Shape::Ellipse, Shape::Rectangle}},
+    };
+
+    const auto derive = [&](std::string text) {
+        for (bool done = false; !done;) {
+            done = true;
+            std::string next;
+            for (const char c : text) {
+                const auto rule = std::find_if(rules.begin(), rules.end(), [&](const Rule& r) { return r.symbol == c; });
+                if (rule == rules.end()) {
+                    next += c;
+                } else {
+                    next += rng.pick(rule->texts);
+                    done = false;
+                }
+            }
+            text = std::move(next);
+        }
+        return text;
+    };
+
+    std::vector<Link> links;
+    // Places a room next to another one. When there is no space left, the
+    // nearest rooms are tried in turn.
+    const auto place = [&](const Word& word, int near) {
+        const auto room = [&](int i) -> const Room& { return d.rooms[static_cast<std::size_t>(i)]; };
+        std::vector<int> parents(d.rooms.size());
+        std::iota(parents.begin(), parents.end(), 0);
+        std::erase_if(parents, [&](int i) { return i != near && (room(i).role == Role::Treasure || room(i).role == Role::Boss); });
+        const Point origin = room(near).center;
+        std::stable_sort(parents.begin(), parents.end(), [&](int a, int b) { return distance2(room(a).center, origin) < distance2(room(b).center, origin); });
+        // The throne has to find a place, wherever it is.
+        if (word.role != Role::Boss && parents.size() > 4)
+            parents.resize(4);
+        for (const int parent : parents) {
+            const Rect p = room(parent).bounds;
+            Rect best;
+            int bestScore = -1;
+            for (int tries = 0, found = 0; tries < 60 && found < 3; ++tries) {
+                const int w = rng.range(word.least, word.most);
+                const int h = rng.range(word.least, std::max(word.least, word.most - 1));
+                const int gap = rng.range(3, 5 + tries / 10), shift = rng.range(-5, 5);
+                const Point dir = rng.pick(std::vector<Point>(std::begin(Directions), std::end(Directions)));
+                Rect box{p.x + p.w / 2 - w / 2, p.y + p.h / 2 - h / 2, w, h};
+                if (dir.x != 0)
+                    box.x = dir.x > 0 ? p.x + p.w + gap : p.x - gap - w, box.y += shift;
+                else
+                    box.y = dir.y > 0 ? p.y + p.h + gap : p.y - gap - h, box.x += shift;
+                if (!isFree(d, box, 3))
+                    continue;
+                ++found;
+                // Better go away from the entrance.
+                const int score = distance2({box.x + w / 2, box.y + h / 2}, room(0).center);
+                if (score > bestScore)
+                    best = box, bestScore = score;
+            }
+            if (bestScore < 0)
+                continue;
+            buildRoom(d, best, rng.pick(word.shapes), rng);
+            d.rooms.back().role = word.role;
+            links.push_back({parent, d.rooms.back().id});
+            return d.rooms.back().id;
+        }
+        return -1;
+    };
+
+    // Reads a sentence: the main path first, then the branches.
+    const auto build = [&](const std::string& text, int root) {
+        struct Node {
+            char symbol;
+            int parent, depth;
+            int room = -1;
+        };
+        std::vector<Node> nodes;
+        std::vector<int> stack{-1}; // last node of each open branch
+        for (const char c : text) {
+            if (c == '[') {
+                stack.push_back(stack.back());
+            } else if (c == ']') {
+                stack.pop_back();
+            } else {
+                nodes.push_back({c, stack.back(), static_cast<int>(stack.size())});
+                stack.back() = static_cast<int>(nodes.size()) - 1;
+            }
+        }
+        std::vector<std::size_t> order(nodes.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return nodes[a].depth < nodes[b].depth; });
+        for (const std::size_t i : order) {
+            Node& node = nodes[i];
+            const int parent = node.parent < 0 ? root : nodes[static_cast<std::size_t>(node.parent)].room;
+            const Word& word = *std::find_if(words.begin(), words.end(), [&](const Word& w) { return w.symbol == node.symbol; });
+            const int room = place(word, parent);
+            node.room = room < 0 ? parent : room; // a room without space is left out
+        }
+    };
+
+    const int usual = d.width * d.height / 230;
+    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
+
+    // The entrance lies along one side of the map.
+    const Word& entrance = words.front();
+    const int w = rng.range(entrance.least, entrance.most), h = rng.range(entrance.least, entrance.most);
+    Rect box{rng.range(Border, d.width - Border - w), rng.range(Border, d.height - Border - h), w, h};
+    switch (rng.range(0, 3)) {
+    case 0: box.x = Border + 2; break;
+    case 1: box.x = d.width - Border - 2 - w; break;
+    case 2: box.y = Border + 2; break;
+    default: box.y = d.height - Border - 2 - h; break;
+    }
+    buildRoom(d, box, rng.pick(entrance.shapes), rng);
+    d.rooms.front().role = Role::Entrance;
+
+    build(derive(std::string(std::max<std::size_t>(1, wanted / 8), 'Q') + "Ab"), 0);
+    if (std::none_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Boss; }))
+        d.rooms.back().role = Role::Boss;
+
+    // Other quarters, as long as there is some space left.
+    for (int tries = 0; tries < 80 && d.rooms.size() < wanted; ++tries) {
+        const Room& room = rng.pick(d.rooms);
+        if (room.role != Role::Boss && room.role != Role::Treasure)
+            build(derive("Q"), room.id);
+    }
+    if (std::none_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Treasure; })) {
+        const Word& treasure = *std::find_if(words.begin(), words.end(), [](const Word& word) { return word.role == Role::Treasure; });
+        for (int tries = 0; tries < 10 && place(treasure, rng.range(0, static_cast<int>(d.rooms.size()) - 1)) < 0; ++tries) {}
+    }
+    if (std::none_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Treasure; }))
+        for (auto room = d.rooms.rbegin(); room != d.rooms.rend(); ++room)
+            if (room->role != Role::Boss && room->role != Role::Entrance) {
+                room->role = Role::Treasure;
+                break;
+            }
+    return links;
+}
+
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
     const int n = static_cast<int>(d.rooms.size());
@@ -967,7 +1149,12 @@ void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
                 [&](const Link& l) { return (l.a == a && l.b == b) || (l.a == b && l.b == a); })
                 || std::any_of(d.corridors.begin(), d.corridors.end(),
                     [&](const Corridor& c) { return (c.from == a && c.to == b) || (c.from == b && c.to == a); });
-            if (!known)
+            // No shortcut to what the grammar keeps for the end.
+            const auto secret = [&](int i) {
+                const Role role = d.rooms[static_cast<std::size_t>(i)].role;
+                return d.seed.algorithm == Algorithm::Grammar && (role == Role::Boss || role == Role::Treasure);
+            };
+            if (!known && !secret(a) && !secret(b))
                 candidates.push_back({distance2(d.rooms[static_cast<std::size_t>(a)].center, d.rooms[static_cast<std::size_t>(b)].center), {a, b}});
         }
     std::stable_sort(candidates.begin(), candidates.end(), [](const auto& l, const auto& r) { return l.dist < r.dist; });

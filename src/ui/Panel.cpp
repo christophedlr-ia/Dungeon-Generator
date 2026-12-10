@@ -10,7 +10,7 @@ namespace dg {
 
 namespace {
 constexpr float Left = 26.f, Inner = Panel::Width - 2.f * Left;
-constexpr float SeedY = 140.f, AlgorithmY = 318.f, SizeY = 520.f, FactsY = 590.f;
+constexpr float SeedY = 140.f, AlgorithmY = 318.f, SizeY = 550.f, FactsY = 620.f;
 } // namespace
 
 Panel::Panel(const Fonts& fonts, Actions actions)
@@ -178,8 +178,8 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     heading("Graine", SeedY);
     m_seed.draw(target, m_fonts.bold, m_seedRect, m_time);
     heading("Algorithme", AlgorithmY);
-    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac", "Reliefs érodés, grottes et lacs", "Tuiles assorties, côté contre côté", "Branches qui poussent comme une plante", "Galeries ramifiées comme du corail"};
-    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 174.f}, theme::Muted);
+    static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac", "Reliefs érodés, grottes et lacs", "Tuiles assorties, côté contre côté", "Branches qui poussent comme une plante", "Galeries ramifiées comme du corail", "Quartiers à thème, menant au trône"};
+    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 204.f}, theme::Muted);
     heading("Taille", SizeY);
     heading("Registre", FactsY);
     float y = FactsY + 26.f;
@@ -192,7 +192,7 @@ void Panel::draw(sf::RenderTarget& target, float height) const
     for (const Button& b : m_buttons)
         drawButton(target, b);
 
-    if (height > 862.f) {
+    if (height > 890.f) {
         drawOrnament(target, cx, height - 78.f, Inner / 2.f, theme::Bronze);
         drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 66.f}, theme::Muted, Align::Center);
         drawText(target, m_fonts.regular, utf8("N : nouveau · R : recentrer · F11 : plein écran"), 15, {cx, height - 44.f}, theme::Muted, Align::Center);

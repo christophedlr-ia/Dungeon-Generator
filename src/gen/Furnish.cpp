@@ -380,8 +380,8 @@ private:
 
 void assignRoles(Dungeon& d, Rng& rng)
 {
-    if (d.rooms.empty())
-        return;
+    if (d.rooms.empty() || d.seed.algorithm == Algorithm::Grammar)
+        return; // the grammar has already chosen them
     const auto reach = [&](const std::vector<int>& dist, const Room& r) { return dist[d.index(r.center.x, r.center.y)]; };
 
     // Entrance and throne room sit as far apart as possible.
