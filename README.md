@@ -38,6 +38,7 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 | `S` | L-système : branches qui poussent comme une plante | | | |
 | `A` | Agrégation (DLA) : galeries ramifiées comme du corail | | | |
 | `G` | Grammaire générative : quartiers à thème menant à la salle du trône | | | |
+| `X` | Bruit de Simplex : galeries sinueuses de grotte en grotte | | | |
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 

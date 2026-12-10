@@ -153,8 +153,11 @@ void joinMaze(Dungeon& d)
                 const Point p = queue[i];
                 if (reached[d.index(p.x, p.y)]) {
                     for (auto c = static_cast<int>(d.index(p.x, p.y)); parent[static_cast<std::size_t>(c)] != c; c = parent[static_cast<std::size_t>(c)])
-                        if (d.cells[static_cast<std::size_t>(c)] == Cell::Rock)
+                        if (d.cells[static_cast<std::size_t>(c)] == Cell::Rock) {
                             d.cells[static_cast<std::size_t>(c)] = Cell::Corridor;
+                            if (isNatural(d.seed.algorithm))
+                                d.smoothness[static_cast<std::size_t>(c)] = 2;
+                        }
                     break;
                 }
                 for (const Point dir : Directions) {

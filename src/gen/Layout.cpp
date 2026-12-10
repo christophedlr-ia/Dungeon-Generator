@@ -167,6 +167,31 @@ int perlin(int x, int y, int period, std::uint32_t seed)
     return static_cast<int>(lerp(lerp(corner(0, 0), corner(1, 0), u), lerp(corner(0, 1), corner(1, 1), u), v));
 }
 
+// Simplex noise: a lattice of triangles rather than squares, hence no favoured
+// direction. `scale` is the size of its details, in cells. Integers only too.
+int simplex(int x, int y, int scale, std::uint32_t seed)
+{
+    using Int = std::int64_t;
+    static constexpr Point gradients[12] = {{10, 0}, {9, 5}, {5, 9}, {0, 10}, {-5, 9}, {-9, 5}, {-10, 0}, {-9, -5}, {-5, -9}, {0, -10}, {5, -9}, {9, -5}};
+    constexpr Int One = 4096, Skew = 1499, Unskew = 866; // (sqrt(3) - 1) / 2 and (3 - sqrt(3)) / 6
+    const Int px = x * One / scale, py = y * One / scale;
+    const Int skewed = (px + py) * Skew / One;
+    const Int i = (px + skewed) / One, j = (py + skewed) / One;
+    // Position within the triangle, from its first corner.
+    const Int x0 = px - i * One + (i + j) * Unskew, y0 = py - j * One + (i + j) * Unskew;
+
+    const auto corner = [&](Int di, Int dj) -> Int {
+        const Int dx = x0 - di * One + (di + dj) * Unskew, dy = y0 - dj * One + (di + dj) * Unskew;
+        const Int t = One / 2 - (dx * dx + dy * dy) / One;
+        if (t <= 0)
+            return 0;
+        const Point g = gradients[hashCell(static_cast<int>(i + di), static_cast<int>(j + dj), seed) % 12u];
+        return t * t / One * t * t / One * (g.x * dx + g.y * dy) / One;
+    };
+    const bool lower = x0 > y0; // which half of the skewed square
+    return static_cast<int>(corner(0, 0) + (lower ? corner(1, 0) : corner(0, 1)) + corner(1, 1));
+}
+
 // Splits the area, digs rooms in the leaves and links both halves on the way
 // back up. Returns the rooms found below this node.
 std::vector<int> partition(Dungeon& d, const Rect& area, std::vector<Link>& links, Rng& rng)
@@ -1133,6 +1158,61 @@ std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
                 break;
             }
     return links;
+}
+
+// Simplex noise: the caves are its peaks, and the galleries follow its zero
+// contours, which wind between hills and hollows like rivers.
+std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng)
+{
+    const int area = d.width * d.height;
+    const auto seed = static_cast<std::uint32_t>(rng.next());
+    const auto inner = [&](auto&& visit) {
+        for (int y = Border; y < d.height - Border; ++y)
+            for (int x = Border; x < d.width - Border; ++x)
+                visit(x, y);
+    };
+    // The value below which lie `percent` % of the map.
+    const auto level = [&](const std::vector<int>& values, int percent) {
+        std::vector<int> sorted;
+        inner([&](int x, int y) { sorted.push_back(values[d.index(x, y)]); });
+        std::sort(sorted.begin(), sorted.end());
+        return sorted[sorted.size() * static_cast<std::size_t>(percent) / 100];
+    };
+
+    std::vector<int> peaks(d.cells.size(), 0), veins(d.cells.size(), 0);
+    inner([&](int x, int y) {
+        const int rim = std::min({x, y, d.width - 1 - x, d.height - 1 - y}) - Border;
+        peaks[d.index(x, y)] = simplex(x, y, 11, seed) + simplex(x, y, 4, seed + 1) / 5;
+        // Both fade towards the rim, so that nothing is cut straight.
+        if (rim < 3)
+            peaks[d.index(x, y)] = std::min(peaks[d.index(x, y)], 0);
+        veins[d.index(x, y)] = rim < 2 ? std::numeric_limits<int>::max() : std::abs(simplex(x, y, 15, seed + 2) + simplex(x, y, 6, seed + 3) / 4);
+    });
+
+    const int summit = level(peaks, 86), bank = level(veins, 17);
+    Mask caves(d.width, d.height);
+    inner([&](int x, int y) { caves.set(x, y, peaks[d.index(x, y)] > summit); });
+    for (auto& cave : components(caves))
+        if (cave.size() >= 20)
+            addRoom(d, std::move(cave), Shape::Cave);
+
+    // Built rooms, scattered between the caves.
+    const std::size_t wanted = d.rooms.size() + static_cast<std::size_t>(area / 400);
+    for (int tries = area / 8; tries > 0 && d.rooms.size() < wanted; --tries)
+        tryRoom(d, randomBox(d, 5, 9, rng), 3, rng);
+
+    const Mask allowed = freeRock(d);
+    Mask galleries(d.width, d.height);
+    inner([&](int x, int y) { galleries.set(x, y, allowed.at(x, y) && veins[d.index(x, y)] < bank); });
+    for (const auto& gallery : components(galleries)) {
+        if (gallery.size() < 14)
+            continue;
+        for (const Point p : gallery) {
+            d.cells[d.index(p.x, p.y)] = Cell::Corridor;
+            d.smoothness[d.index(p.x, p.y)] = 2;
+        }
+    }
+    return spanningTree(d);
 }
 
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)

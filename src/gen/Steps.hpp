@@ -28,7 +28,8 @@ void layoutLSystem(Dungeon& d, Rng& rng);
 void layoutAggregation(Dungeon& d, Rng& rng);
 // Gives the rooms their roles as well.
 std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng);
-// Opens the parts of the maze that no corridor has reached.
+std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng);
+// Opens the passages that no corridor has reached.
 void joinMaze(Dungeon& d);
 
 // Adds a few loops, so that the dungeon is not a plain tree.

@@ -36,10 +36,11 @@ Dungeon generate(const Seed& seed)
     case Algorithm::LSystem: layoutLSystem(d, layout); break;
     case Algorithm::Aggregation: layoutAggregation(d, layout); break;
     case Algorithm::Grammar: links = layoutGrammar(d, layout); break;
+    case Algorithm::Simplex: links = layoutSimplex(d, layout); break;
     }
     addLoops(d, links, loops);
     digCorridors(d, links, corridors);
-    if (seed.algorithm == Algorithm::PrimMaze)
+    if (seed.algorithm == Algorithm::PrimMaze || seed.algorithm == Algorithm::Simplex)
         joinMaze(d);
     placeDoors(d, doors);
     assignRoles(d, roles);
