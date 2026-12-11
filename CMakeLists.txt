@@ -41,6 +41,8 @@ endif()
 enable_testing()
 set(DG_CORE_TESTS ON CACHE BOOL "Build the tests of dungeon-core")
 add_subdirectory(libs/core)
+set(DG_ALGO_TESTS ON CACHE BOOL "Build the tests of dungeon-algo")
+add_subdirectory(libs/algo)
 set(DG_MAP_TESTS ON CACHE BOOL "Build the tests of dungeon-map")
 add_subdirectory(libs/map)
 
@@ -49,7 +51,7 @@ file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/gen/*.cpp ${CMAKE_SOURCE_DIR}/src/gen/*.hpp)
 add_library(dungeon-gen STATIC ${DG_GEN_SOURCES})
 target_include_directories(dungeon-gen PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(dungeon-gen PUBLIC dg::map)
+target_link_libraries(dungeon-gen PUBLIC dg::algo dg::map)
 target_compile_options(dungeon-gen PRIVATE ${DG_WARNINGS})
 target_compile_definitions(dungeon-gen PRIVATE DG_VERSION="${PROJECT_VERSION}")
 

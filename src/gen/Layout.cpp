@@ -2,6 +2,15 @@
 #include "gen/Steps.hpp"
 #include "gen/Wave.hpp"
 
+#include "dg/algo/Aggregation.hpp"
+#include "dg/algo/Maze.hpp"
+#include "dg/algo/Path.hpp"
+#include "dg/algo/Relief.hpp"
+#include "dg/algo/Rewrite.hpp"
+#include "dg/algo/Split.hpp"
+#include "dg/algo/Voronoi.hpp"
+#include "dg/algo/Walk.hpp"
+
 #include <algorithm>
 #include <deque>
 #include <limits>
@@ -90,35 +99,18 @@ Rect randomBox(const Dungeon& d, int lo, int hi, Rng& rng)
     return {rng.range(Border, d.width() - Border - w), rng.range(Border, d.height() - Border - h), w, h};
 }
 
-// Prim's minimum spanning tree over the room centres.
-std::vector<Link> spanningTree(const Dungeon& d)
+std::vector<Point> centers(const Dungeon& d)
 {
-    std::vector<Link> links;
-    const int n = static_cast<int>(d.rooms.size());
-    if (n == 0)
-        return links;
-    const auto room = [&](int i) -> const Room& { return d.rooms[static_cast<std::size_t>(i)]; };
-    std::vector<bool> done(static_cast<std::size_t>(n), false);
-    std::vector<int> best(static_cast<std::size_t>(n), std::numeric_limits<int>::max()), parent(static_cast<std::size_t>(n), 0);
-    done[0] = true;
-    int last = 0;
-    for (int step = 1; step < n; ++step) {
-        int next = -1;
-        for (int i = 0; i < n; ++i) {
-            const auto u = static_cast<std::size_t>(i);
-            if (done[u])
-                continue;
-            const int dist = distance2(room(i).center, room(last).center);
-            if (dist < best[u])
-                best[u] = dist, parent[u] = last;
-            if (next < 0 || best[u] < best[static_cast<std::size_t>(next)])
-                next = i;
-        }
-        done[static_cast<std::size_t>(next)] = true;
-        links.push_back({parent[static_cast<std::size_t>(next)], next});
-        last = next;
-    }
-    return links;
+    std::vector<Point> out;
+    for (const Room& room : d.rooms)
+        out.push_back(room.center);
+    return out;
+}
+
+// The shortest links which connect every room.
+std::vector<Link> linkRooms(const Dungeon& d)
+{
+    return spanningTree(centers(d));
 }
 
 // A few built rooms among the caves.
@@ -144,59 +136,14 @@ Mask freeRock(const Dungeon& d)
     return allowed;
 }
 
-// Perlin gradient noise, about +-5000, with `period` cells between the lattice
-// points. Integers only: floats could differ from one machine to another.
-int perlin(int x, int y, int period, std::uint32_t seed)
-{
-    using Int = std::int64_t;
-    static constexpr Point gradients[8] = {{10, 0}, {7, 7}, {0, 10}, {-7, 7}, {-10, 0}, {-7, -7}, {0, -10}, {7, -7}};
-    constexpr Int One = 1024;
-    const int lx = x / period, ly = y / period;
-    const Int fx = (2 * (x % period) + 1) * One / (2 * period), fy = (2 * (y % period) + 1) * One / (2 * period);
-    const auto corner = [&](int i, int j) -> Int {
-        const Point g = gradients[hashCell(lx + i, ly + j, seed) % 8u];
-        return g.x * (fx - i * One) + g.y * (fy - j * One);
-    };
-    const auto fade = [](Int t) { return t * t * t * (t * (6 * t - 15 * One) + 10 * One * One) / (One * One * One * One); };
-    const auto lerp = [](Int a, Int b, Int t) { return a + (b - a) * t / One; };
-    const Int u = fade(fx), v = fade(fy);
-    return static_cast<int>(lerp(lerp(corner(0, 0), corner(1, 0), u), lerp(corner(0, 1), corner(1, 1), u), v));
-}
-
-// Simplex noise: a lattice of triangles rather than squares, hence no favoured
-// direction. `scale` is the size of its details, in cells. Integers only too.
-int simplex(int x, int y, int scale, std::uint32_t seed)
-{
-    using Int = std::int64_t;
-    static constexpr Point gradients[12] = {{10, 0}, {9, 5}, {5, 9}, {0, 10}, {-5, 9}, {-9, 5}, {-10, 0}, {-9, -5}, {-5, -9}, {0, -10}, {5, -9}, {9, -5}};
-    constexpr Int One = 4096, Skew = 1499, Unskew = 866; // (sqrt(3) - 1) / 2 and (3 - sqrt(3)) / 6
-    const Int px = x * One / scale, py = y * One / scale;
-    const Int skewed = (px + py) * Skew / One;
-    const Int i = (px + skewed) / One, j = (py + skewed) / One;
-    // Position within the triangle, from its first corner.
-    const Int x0 = px - i * One + (i + j) * Unskew, y0 = py - j * One + (i + j) * Unskew;
-
-    const auto corner = [&](Int di, Int dj) -> Int {
-        const Int dx = x0 - di * One + (di + dj) * Unskew, dy = y0 - dj * One + (di + dj) * Unskew;
-        const Int t = One / 2 - (dx * dx + dy * dy) / One;
-        if (t <= 0)
-            return 0;
-        const Point g = gradients[hashCell(static_cast<int>(i + di), static_cast<int>(j + dj), seed) % 12u];
-        return t * t / One * t * t / One * (g.x * dx + g.y * dy) / One;
-    };
-    const bool lower = x0 > y0; // which half of the skewed square
-    return static_cast<int>(corner(0, 0) + (lower ? corner(1, 0) : corner(0, 1)) + corner(1, 1));
-}
-
 // Splits the area, digs rooms in the leaves and links both halves on the way
 // back up. Returns the rooms found below this node.
 std::vector<int> partition(Dungeon& d, const Rect& area, std::vector<Link>& links, Rng& rng)
 {
     constexpr int MinLeaf = 11;
-    const bool canX = area.w >= 2 * MinLeaf, canY = area.h >= 2 * MinLeaf;
     const bool small = area.w <= 22 && area.h <= 20;
 
-    if ((!canX && !canY) || (small && rng.chance(45))) {
+    if (!canSplit(area, MinLeaf) || (small && rng.chance(45))) {
         const int maxW = area.w - 3, maxH = area.h - 3;
         const int w = rng.range(std::max(5, maxW * 55 / 100), maxW), h = rng.range(std::max(5, maxH * 55 / 100), maxH);
         const Rect box{area.x + rng.range(0, maxW - w), area.y + rng.range(0, maxH - h), w, h};
@@ -205,15 +152,7 @@ std::vector<int> partition(Dungeon& d, const Rect& area, std::vector<Link>& link
         return {static_cast<int>(d.rooms.size()) - 1};
     }
 
-    const bool splitX = canX && (!canY || area.w * 10 > area.h * 12 || (area.h * 10 <= area.w * 12 && rng.chance(50)));
-    Rect first = area, second = area;
-    if (splitX) {
-        first.w = std::clamp(area.w * rng.range(36, 64) / 100, MinLeaf, area.w - MinLeaf);
-        second.x += first.w, second.w -= first.w;
-    } else {
-        first.h = std::clamp(area.h * rng.range(36, 64) / 100, MinLeaf, area.h - MinLeaf);
-        second.y += first.h, second.h -= first.h;
-    }
+    const auto [first, second] = split(area, MinLeaf, rng);
     std::vector<int> a = partition(d, first, links, rng);
     const std::vector<int> b = partition(d, second, links, rng);
 
@@ -261,7 +200,7 @@ std::vector<Link> layoutScatter(Dungeon& d, Rng& rng)
         const int margin = rng.range(2, 4);
         tryRoom(d, randomBox(d, 5, 11, rng), margin, rng);
     }
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
@@ -274,7 +213,7 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
         for (int x = Border; x < d.width() - Border; ++x)
             noise.set(x, y, allowed.at(x, y) && rng.chance(50));
     for (int i = 0; i < 5; ++i) {
-        smoothCave(noise);
+        smooth(noise);
         for (int y = 0; y < d.height(); ++y)
             for (int x = 0; x < d.width(); ++x)
                 noise.set(x, y, noise.at(x, y) && allowed.at(x, y));
@@ -282,7 +221,7 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
     for (auto& cave : components(noise))
         if (cave.size() >= 26)
             addRoom(d, std::move(cave), Shape::Cave);
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
@@ -292,30 +231,9 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
     for (Point& s : sites)
         s = {rng.range(area.x, area.x + area.w - 1), rng.range(area.y, area.y + area.h - 1)};
 
-    // Every cell belongs to its closest site.
-    std::vector<int> owner(d.cells.size(), -1);
-    const auto assign = [&] {
-        for (int y = area.y; y < area.y + area.h; ++y)
-            for (int x = area.x; x < area.x + area.w; ++x) {
-                const auto closest = std::min_element(sites.begin(), sites.end(),
-                    [&](Point a, Point b) { return distance2(a, {x, y}) < distance2(b, {x, y}); });
-                owner[d.index(x, y)] = static_cast<int>(closest - sites.begin());
-            }
-    };
-    assign();
-
-    // One Lloyd relaxation: evens out the regions, yet leaves them irregular.
-    std::vector<Point> sum(sites.size());
-    std::vector<int> count(sites.size(), 0);
-    for (int y = area.y; y < area.y + area.h; ++y)
-        for (int x = area.x; x < area.x + area.w; ++x) {
-            const auto o = static_cast<std::size_t>(owner[d.index(x, y)]);
-            sum[o].x += x, sum[o].y += y, ++count[o];
-        }
-    for (std::size_t i = 0; i < sites.size(); ++i)
-        if (count[i] > 0)
-            sites[i] = {sum[i].x / count[i], sum[i].y / count[i]};
-    assign();
+    // One relaxation: evens out the regions, yet leaves them irregular.
+    sites = relaxed(sites, voronoi(d.width(), d.height(), area, sites));
+    const Grid<int> owner = voronoi(d.width(), d.height(), area, sites);
 
     // Each region becomes a room once its sides are pushed back into walls.
     for (int site = 0; site < static_cast<int>(sites.size()); ++site) {
@@ -324,12 +242,12 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
         Mask mask(d.width(), d.height());
         for (int y = area.y; y < area.y + area.h; ++y)
             for (int x = area.x; x < area.x + area.w; ++x) {
-                if (owner[d.index(x, y)] != site)
+                if (owner[{x, y}] != site)
                     continue;
                 bool inner = true;
                 for (int dy = -wall; dy <= wall; ++dy)
                     for (int dx = -wall; dx <= wall; ++dx) {
-                        const int o = owner[d.index(x + dx, y + dy)];
+                        const int o = owner[{x + dx, y + dy}];
                         edge = edge || o < 0;
                         inner = inner && o == site;
                     }
@@ -343,7 +261,7 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
         if (largest != parts.end() && largest->size() >= 20)
             addRoom(d, std::move(*largest), Shape::Polygon);
     }
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 void layoutRandomWalk(Dungeon& d, Rng& rng)
@@ -367,28 +285,19 @@ void layoutRandomWalk(Dungeon& d, Rng& rng)
         std::vector<Point> cells{start};
         const int target = rng.range(26, 95);
         for (int walk = 0; walk < 60 && static_cast<int>(cells.size()) < target; ++walk) {
-            Point p = start;
-            for (int step = 0; step < 40; ++step) {
-                const Point dir = Directions[rng.range(0, 3)];
-                const Point n{p.x + dir.x, p.y + dir.y};
-                if (!inMap(n) || !clear(n, 2))
-                    continue;
-                p = n;
+            randomWalk(start, 40, rng, [&](Point p) { return inMap(p) && clear(p, 2); }, [&](Point p) {
                 if (!mask.at(p.x, p.y)) {
                     mask.set(p.x, p.y, true);
                     cells.push_back(p);
                 }
-            }
+            });
         }
         // Remove the lone pillars and the thinnest walls.
         for (int pass = 0; pass < 2; ++pass) {
             const Mask old = mask;
             for (int y = Margin; y < d.height() - Margin; ++y)
                 for (int x = Margin; x < d.width() - Margin; ++x) {
-                    int floors = 0;
-                    for (const Point dir : Directions)
-                        floors += old.at(x + dir.x, y + dir.y);
-                    if (floors >= 3 && clear({x, y}, 2))
+                    if (neighbours(old, {x, y}) >= 3 && clear({x, y}, 2))
                         mask.set(x, y, true);
                 }
         }
@@ -450,42 +359,13 @@ std::vector<Link> layoutMaze(Dungeon& d, Rng& rng)
         return true;
     };
 
-    struct Passage {
-        Point from, to;
-    };
     Mask visited(columns, rows);
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column) {
             const Point start{column, row};
             if (visited.at(column, row) || !open(start, start))
                 continue;
-            // Prim grows the maze through a random passage of its frontier.
-            // Backtracking always takes the latest one: it goes on until it is
-            // stuck, then turns back to the last junction left unexplored.
-            const bool backtracking = d.seed.algorithm == Algorithm::Backtracking;
-            std::vector<Passage> frontier, maze;
-            const auto visit = [&](Point node) {
-                visited.set(node.x, node.y, true);
-                std::vector<Point> directions(std::begin(Directions), std::end(Directions));
-                if (backtracking)
-                    rng.shuffle(directions);
-                for (const Point dir : directions) {
-                    const Point n{node.x + dir.x, node.y + dir.y};
-                    if (n.x >= 0 && n.y >= 0 && n.x < columns && n.y < rows && !visited.at(n.x, n.y) && open(node, n))
-                        frontier.push_back({node, n});
-                }
-            };
-            visit(start);
-            while (!frontier.empty()) {
-                if (!backtracking)
-                    std::swap(frontier[static_cast<std::size_t>(rng.range(0, static_cast<int>(frontier.size()) - 1))], frontier.back());
-                const Passage passage = frontier.back();
-                frontier.pop_back();
-                if (visited.at(passage.to.x, passage.to.y))
-                    continue;
-                maze.push_back(passage);
-                visit(passage.to);
-            }
+            const std::vector<Passage> maze = growMaze(start, visited, d.seed.algorithm == Algorithm::Backtracking ? MazeStyle::Backtracking : MazeStyle::Prim, rng, open);
             if (maze.size() < 5)
                 continue; // a mere nook between two rooms
             for (const Passage& passage : maze) {
@@ -495,7 +375,7 @@ std::vector<Link> layoutMaze(Dungeon& d, Rng& rng)
                         d.cells[d.index(x, y)] = Cell::Corridor;
             }
         }
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
@@ -511,7 +391,7 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
 
     // The noise is a relief: the hollows are caves, the deepest ones are lakes.
     const auto seed = static_cast<std::uint32_t>(rng.next());
-    std::vector<int> depth(d.cells.size(), 0), sorted;
+    std::vector<int> depth(d.cells.size(), 0), inside;
     for (int y = Border; y < d.height() - Border; ++y)
         for (int x = Border; x < d.width() - Border; ++x) {
             int value = perlin(x, y, 8, seed) + perlin(x, y, 4, seed + 1) / 3;
@@ -519,10 +399,9 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
             const int rim = std::min({x, y, d.width() - 1 - x, d.height() - 1 - y}) - Border;
             value -= std::max(0, 4 - rim) * 900;
             depth[d.index(x, y)] = value;
-            sorted.push_back(value);
+            inside.push_back(value);
         }
-    std::sort(sorted.begin(), sorted.end());
-    const int shore = sorted[sorted.size() * 67 / 100], lake = sorted[sorted.size() * 84 / 100];
+    const int shore = percentile(inside, 67), lake = percentile(inside, 84);
 
     Mask caves(d.width(), d.height());
     for (int y = Border; y < d.height() - Border; ++y)
@@ -539,7 +418,7 @@ std::vector<Link> layoutPerlin(Dungeon& d, Rng& rng)
 
     // Built rooms take the rock left between the caves.
     build(area / 300, 2);
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
@@ -580,7 +459,7 @@ std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
     std::vector<Tile> best;
     std::size_t smallest = std::numeric_limits<std::size_t>::max();
     for (int tries = 0; tries < 40 && smallest > 10; ++tries) {
-        tiles = collapseWave(columns, rows, rng);
+        tiles = assembleTiles(columns, rows, rng);
         if (tiles.empty())
             continue;
         findBlobs();
@@ -634,13 +513,7 @@ std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
             }
 
     // Register what the passages connect, from one door to all the others.
-    std::vector<int> group(d.rooms.size());
-    std::iota(group.begin(), group.end(), 0);
-    const auto join = [&](int a, int b) {
-        const int from = group[static_cast<std::size_t>(a)], to = group[static_cast<std::size_t>(b)];
-        std::replace(group.begin(), group.end(), from, to);
-        return from != to;
-    };
+    Groups groups(static_cast<int>(d.rooms.size()));
     Mask passages(d.width(), d.height());
     for (int y = 0; y < d.height(); ++y)
         for (int x = 0; x < d.width(); ++x)
@@ -676,51 +549,27 @@ std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
                 d.cells[d.index(p.x, p.y)] = Cell::Rock;
             continue;
         }
-        std::vector<int> parent(d.cells.size(), -1);
-        std::vector<Point> queue{ends[0].outside};
-        parent[d.index(queue[0].x, queue[0].y)] = static_cast<int>(d.index(queue[0].x, queue[0].y));
-        for (std::size_t i = 0; i < queue.size(); ++i)
-            for (const Point dir : Directions) {
-                const Point n{queue[i].x + dir.x, queue[i].y + dir.y};
-                if (mask.at(n.x, n.y) && parent[d.index(n.x, n.y)] < 0) {
-                    parent[d.index(n.x, n.y)] = static_cast<int>(d.index(queue[i].x, queue[i].y));
-                    queue.push_back(n);
-                }
-            }
+        const Flood reach = flood(d.width(), d.height(), ends[0].outside, [&](Point p) { return mask[p] != 0; });
         for (std::size_t i = 1; i < ends.size(); ++i) {
             Corridor c;
             c.from = ends[i].room;
             c.to = ends[0].room;
             c.width = ends[i].width;
             c.path.push_back(ends[i].inside);
-            for (Point p = ends[i].outside; p != ends[0].outside;) {
-                c.path.push_back(p);
-                const int up = parent[d.index(p.x, p.y)];
-                p = {up % d.width(), up / d.width()};
-            }
-            c.path.push_back(ends[0].outside);
+            const std::vector<Point> way = reach.pathFrom(ends[i].outside);
+            c.path.insert(c.path.end(), way.begin(), way.end());
             c.path.push_back(ends[0].inside);
             ++d.rooms[static_cast<std::size_t>(c.from)].degree;
             ++d.rooms[static_cast<std::size_t>(c.to)].degree;
-            join(c.from, c.to);
+            groups.join(c.from, c.to);
             d.corridors.push_back(std::move(c));
         }
     }
 
     // Tiles do not ensure that all is connected: link the closest parts.
-    struct Pair {
-        int dist;
-        Link link;
-    };
-    std::vector<Pair> pairs;
-    const int count = static_cast<int>(d.rooms.size());
-    for (int a = 0; a < count; ++a)
-        for (int b = a + 1; b < count; ++b)
-            pairs.push_back({distance2(d.rooms[static_cast<std::size_t>(a)].center, d.rooms[static_cast<std::size_t>(b)].center), {a, b}});
-    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& l, const Pair& r) { return l.dist < r.dist; });
     std::vector<Link> links;
-    for (const Pair& pair : pairs)
-        if (join(pair.link.a, pair.link.b))
+    for (const Pair& pair : pairsByDistance(centers(d)))
+        if (groups.join(pair.link.a, pair.link.b))
             links.push_back(pair.link);
     return links;
 }
@@ -737,18 +586,10 @@ void layoutLSystem(Dungeon& d, Rng& rng)
         {"FR[+A]FR[-A]FRA", "FR[-A]FR[+A]FRA", "FRFRA"},          // fern: alternate branches
         {"FR[-A]+FRA", "FR[+A]FRA", "FR+FR[-A]A", "FR[+A]-FRA"},  // bramble: winding stems
     };
-    const auto& rules = rng.pick(species);
+    const std::vector<Rule> rules{{'A', rng.pick(species)}};
     const auto grow = [&](std::string text) {
-        for (int generation = 0; generation < 5; ++generation) {
-            std::string next;
-            for (const char c : text) {
-                if (c == 'A')
-                    next += rng.pick(rules);
-                else
-                    next += c;
-            }
-            text = std::move(next);
-        }
+        for (int generation = 0; generation < 5; ++generation)
+            rewrite(text, rules, rng);
         return text;
     };
 
@@ -848,43 +689,11 @@ void layoutAggregation(Dungeon& d, Rng& rng)
     constexpr int Step = 4; // cells between two particles
     const int columns = (d.width() - 2 * Border - 2) / Step, rows = (d.height() - 2 * Border - 2) / Step;
 
-    struct Particle {
-        Point node, cell;
-        int parent;
-        bool tip = true;
-    };
-    std::vector<Particle> cluster;
-    std::vector<int> frozen(static_cast<std::size_t>(columns * rows), -1);
-    const auto freeze = [&](Point node, int parent) {
-        // Off the grid by a cell, so that the galleries are not too straight.
-        const Point cell{Border + 2 + node.x * Step + rng.range(0, 2), Border + 2 + node.y * Step + rng.range(0, 2)};
-        frozen[static_cast<std::size_t>(node.y * columns + node.x)] = static_cast<int>(cluster.size());
-        cluster.push_back({node, cell, parent});
-        if (parent >= 0)
-            cluster[static_cast<std::size_t>(parent)].tip = false;
-    };
-    const auto frozenAt = [&](Point n) {
-        return n.x >= 0 && n.y >= 0 && n.x < columns && n.y < rows ? frozen[static_cast<std::size_t>(n.y * columns + n.x)] : -1;
-    };
-    freeze({columns / 2, rows / 2}, -1);
-    const auto particles = static_cast<std::size_t>(columns * rows * 40 / 100);
-    while (cluster.size() < particles) {
-        Point p{rng.range(0, columns - 1), rng.range(0, rows - 1)};
-        if (frozenAt(p) >= 0)
-            continue;
-        for (;;) {
-            std::vector<int> touched;
-            for (const Point dir : Directions)
-                if (const int other = frozenAt({p.x + dir.x, p.y + dir.y}); other >= 0)
-                    touched.push_back(other);
-            if (!touched.empty()) {
-                freeze(p, rng.pick(touched));
-                break;
-            }
-            const Point dir = Directions[rng.range(0, 3)];
-            p = {std::clamp(p.x + dir.x, 0, columns - 1), std::clamp(p.y + dir.y, 0, rows - 1)};
-        }
-    }
+    // Off the grid by a cell, so that the galleries are not too straight.
+    std::vector<Point> spots; // of each particle, on the map
+    const std::vector<Particle> cluster = aggregate(columns, rows, columns * rows * 40 / 100, rng, [&](const Particle& particle) {
+        spots.push_back({Border + 2 + particle.node.x * Step + rng.range(0, 2), Border + 2 + particle.node.y * Step + rng.range(0, 2)});
+    });
 
     // A cave is a smaller cluster, whose gaps get filled.
     const auto tryCave = [&](const Rect& box) {
@@ -897,27 +706,9 @@ void layoutAggregation(Dungeon& d, Rng& rng)
                     return false;
         Mask mask(box.w, box.h);
         mask.fill(box.w / 2 - 1, box.h / 2 - 1, 3, 3, true);
-        const auto neighbours = [](const Mask& m, int x, int y) {
-            int count = 0;
-            for (const Point dir : Directions)
-                count += m.at(x + dir.x, y + dir.y);
-            return count;
-        };
-        for (int grains = box.w * box.h / 3; grains > 0; --grains) {
-            Point p{rng.range(0, box.w - 1), rng.range(0, box.h - 1)};
-            while (neighbours(mask, p.x, p.y) == 0) {
-                const Point dir = Directions[rng.range(0, 3)];
-                p = {std::clamp(p.x + dir.x, 0, box.w - 1), std::clamp(p.y + dir.y, 0, box.h - 1)};
-            }
-            mask.set(p.x, p.y, true);
-        }
-        for (int pass = 0; pass < 2; ++pass) {
-            const Mask old = mask;
-            for (int y = 0; y < box.h; ++y)
-                for (int x = 0; x < box.w; ++x)
-                    if (neighbours(old, x, y) >= 2)
-                        mask.set(x, y, true);
-        }
+        growCluster(mask, box.w * box.h / 3, rng);
+        for (int pass = 0; pass < 2; ++pass)
+            fillGaps(mask, 2);
         std::vector<Point> cells;
         for (int y = 0; y < box.h; ++y)
             for (int x = 0; x < box.w; ++x)
@@ -943,7 +734,7 @@ void layoutAggregation(Dungeon& d, Rng& rng)
     for (std::size_t n = 0; n < order.size() && d.rooms.size() < wanted; ++n) {
         const int i = order[n];
         const bool small = n >= once;
-        const Point c = cluster[static_cast<std::size_t>(i)].cell;
+        const Point c = spots[static_cast<std::size_t>(i)];
         const bool cave = rng.chance(60);
         const int w = small ? rng.range(5, 7) : cave ? rng.range(7, 12) : rng.range(5, 10);
         const int h = small ? rng.range(5, 6) : cave ? rng.range(7, 11) : rng.range(5, 9);
@@ -971,7 +762,7 @@ void layoutAggregation(Dungeon& d, Rng& rng)
         c.path.push_back(d.rooms[static_cast<std::size_t>(r)].center);
         int i = holder[static_cast<std::size_t>(r)];
         for (; i >= 0; i = cluster[static_cast<std::size_t>(i)].parent)
-            walk(c.path, cluster[static_cast<std::size_t>(i)].cell);
+            walk(c.path, spots[static_cast<std::size_t>(i)]);
         walk(c.path, d.rooms.front().center);
         const auto end = std::find_if(c.path.begin(), c.path.end(), [&](Point p) {
             const int room = d.roomAt(p.x, p.y);
@@ -987,12 +778,12 @@ void layoutAggregation(Dungeon& d, Rng& rng)
         d.corridors.push_back(std::move(c));
     }
     // The other branches are mere dead ends.
-    for (const Particle& particle : cluster) {
-        if (particle.parent < 0)
+    for (std::size_t i = 0; i < cluster.size(); ++i) {
+        if (cluster[i].parent < 0)
             continue;
         Corridor twig;
-        twig.path.push_back(particle.cell);
-        walk(twig.path, cluster[static_cast<std::size_t>(particle.parent)].cell);
+        twig.path.push_back(spots[i]);
+        walk(twig.path, spots[static_cast<std::size_t>(cluster[i].parent)]);
         carveCorridor(d, twig, true);
     }
 }
@@ -1001,10 +792,6 @@ void layoutAggregation(Dungeon& d, Rng& rng)
 // Capitals are rewritten until none is left; [] encloses a side branch.
 std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
 {
-    struct Rule {
-        char symbol;
-        std::vector<std::string> texts; // all equally likely
-    };
     static const std::vector<Rule> rules{
         {'Q', {"F", "N", "S", "W", "M"}},                // quarter
         {'F', {"g[X]h[g]", "gh[t]g", "h[g][X]g"}},       // fortress
@@ -1036,20 +823,7 @@ std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
     };
 
     const auto derive = [&](std::string text) {
-        for (bool done = false; !done;) {
-            done = true;
-            std::string next;
-            for (const char c : text) {
-                const auto rule = std::find_if(rules.begin(), rules.end(), [&](const Rule& r) { return r.symbol == c; });
-                if (rule == rules.end()) {
-                    next += c;
-                } else {
-                    next += rng.pick(rule->texts);
-                    done = false;
-                }
-            }
-            text = std::move(next);
-        }
+        while (rewrite(text, rules, rng)) {}
         return text;
     };
 
@@ -1181,10 +955,9 @@ std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng)
     };
     // The value below which lie `percent` % of the map.
     const auto level = [&](const std::vector<int>& values, int percent) {
-        std::vector<int> sorted;
-        inner([&](int x, int y) { sorted.push_back(values[d.index(x, y)]); });
-        std::sort(sorted.begin(), sorted.end());
-        return sorted[sorted.size() * static_cast<std::size_t>(percent) / 100];
+        std::vector<int> inside;
+        inner([&](int x, int y) { inside.push_back(values[d.index(x, y)]); });
+        return percentile(inside, percent);
     };
 
     std::vector<int> peaks(d.cells.size(), 0), veins(d.cells.size(), 0);
@@ -1220,7 +993,7 @@ std::vector<Link> layoutSimplex(Dungeon& d, Rng& rng)
             d.smoothness[d.index(p.x, p.y)] = 2;
         }
     }
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 // Diamond-square: a fractal terrain. Caves fill its valleys, and the rooms are
@@ -1229,55 +1002,24 @@ std::vector<Link> layoutDiamondSquare(Dungeon& d, Rng& rng)
 {
     const int area = d.width() * d.height();
 
-    // Starts from a coarse lattice, then halves it again and again: the middle
-    // of four points is their mean, give or take a random amount which shrinks
-    // along with the lattice.
-    constexpr int Coarse = 16;
-    const int w = (d.width() + Coarse - 1) / Coarse * Coarse + 1, h = (d.height() + Coarse - 1) / Coarse * Coarse + 1;
-    std::vector<int> terrain(static_cast<std::size_t>(w * h), 0);
-    const auto height = [&](int x, int y) -> int& { return terrain[static_cast<std::size_t>(y * w + x)]; };
-    for (int y = 0; y < h; y += Coarse)
-        for (int x = 0; x < w; x += Coarse)
-            height(x, y) = rng.range(-1000, 1000);
-    int roughness = 900;
-    for (int half = Coarse / 2; half > 0; half /= 2, roughness = roughness * 55 / 100) {
-        const auto settle = [&](int x, int y, const Point (&around)[4]) {
-            int sum = 0, count = 0;
-            for (const Point offset : around) {
-                const int nx = x + offset.x * half, ny = y + offset.y * half;
-                if (nx >= 0 && ny >= 0 && nx < w && ny < h)
-                    sum += height(nx, ny), ++count;
-            }
-            height(x, y) = sum / count + rng.range(-roughness, roughness);
-        };
-        static constexpr Point diagonals[4] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
-        // Diamond step: the centre of each square.
-        for (int y = half; y < h; y += 2 * half)
-            for (int x = half; x < w; x += 2 * half)
-                settle(x, y, diagonals);
-        // Square step: the middle of each side.
-        for (int y = 0; y < h; y += half)
-            for (int x = y / half % 2 == 0 ? half : 0; x < w; x += 2 * half)
-                settle(x, y, Directions);
-    }
+    Grid<int> terrain = diamondSquare(d.width(), d.height(), {}, rng);
+    const auto height = [&](int x, int y) -> int& { return terrain[{x, y}]; };
 
-    std::vector<int> sorted;
+    std::vector<int> inside;
     for (int y = Border; y < d.height() - Border; ++y)
         for (int x = Border; x < d.width() - Border; ++x) {
             // Rises towards the rim, so that no valley is cut straight.
             const int rim = std::min({x, y, d.width() - 1 - x, d.height() - 1 - y}) - Border;
             height(x, y) += std::max(0, 3 - rim) * 500;
-            sorted.push_back(height(x, y));
+            inside.push_back(height(x, y));
         }
-    std::sort(sorted.begin(), sorted.end());
-    const auto level = [&](int percent) { return sorted[sorted.size() * static_cast<std::size_t>(percent) / 100]; };
-    const int valley = level(34), lake = level(12), plateau = level(55);
+    const int valley = percentile(inside, 34), lake = percentile(inside, 12), plateau = percentile(inside, 55);
 
     Mask low(d.width(), d.height());
     for (int y = Border; y < d.height() - Border; ++y)
         for (int x = Border; x < d.width() - Border; ++x)
             low.set(x, y, height(x, y) < valley);
-    smoothCave(low);
+    smooth(low);
     for (int y = 0; y < d.height(); ++y)
         for (int x = 0; x < d.width(); ++x)
             if (x < Border || y < Border || x >= d.width() - Border || y >= d.height() - Border)
@@ -1312,39 +1054,28 @@ std::vector<Link> layoutDiamondSquare(Dungeon& d, Rng& rng)
         if (tries < area / 12 || height(box.x + box.w / 2, box.y + box.h / 2) > plateau)
             tryRoom(d, box, 2, rng);
     }
-    return spanningTree(d);
+    return linkRooms(d);
 }
 
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng)
 {
-    const int n = static_cast<int>(d.rooms.size());
-    struct Candidate {
-        int dist;
-        Link link;
+    const auto known = [&](Link link) {
+        const auto same = [&](int a, int b) { return (a == link.a && b == link.b) || (a == link.b && b == link.a); };
+        return std::any_of(links.begin(), links.end(), [&](const Link& l) { return same(l.a, l.b); })
+            || std::any_of(d.corridors.begin(), d.corridors.end(), [&](const Corridor& c) { return same(c.from, c.to); });
     };
-    std::vector<Candidate> candidates;
-    for (int a = 0; a < n; ++a)
-        for (int b = a + 1; b < n; ++b) {
-            const bool known = std::any_of(links.begin(), links.end(),
-                [&](const Link& l) { return (l.a == a && l.b == b) || (l.a == b && l.b == a); })
-                || std::any_of(d.corridors.begin(), d.corridors.end(),
-                    [&](const Corridor& c) { return (c.from == a && c.to == b) || (c.from == b && c.to == a); });
-            // No shortcut to what the grammar keeps for the end.
-            const auto secret = [&](int i) {
-                const Role role = d.rooms[static_cast<std::size_t>(i)].role;
-                return d.seed.algorithm == Algorithm::Grammar && (role == Role::Boss || role == Role::Treasure);
-            };
-            if (!known && !secret(a) && !secret(b))
-                candidates.push_back({distance2(d.rooms[static_cast<std::size_t>(a)].center, d.rooms[static_cast<std::size_t>(b)].center), {a, b}});
-        }
-    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& l, const auto& r) { return l.dist < r.dist; });
+    // No shortcut to what the grammar keeps for the end.
+    const auto secret = [&](int i) {
+        const Role role = d.rooms[static_cast<std::size_t>(i)].role;
+        return d.seed.algorithm == Algorithm::Grammar && (role == Role::Boss || role == Role::Treasure);
+    };
 
-    int wanted = std::max(1, n / 5);
-    for (const Candidate& c : candidates) {
-        if (wanted == 0 || c.dist > 30 * 30)
+    int wanted = std::max(1, static_cast<int>(d.rooms.size()) / 5);
+    for (const Pair& pair : pairsByDistance(centers(d))) {
+        if (wanted == 0 || pair.distance2 > 30 * 30)
             break;
-        if (rng.chance(30)) {
-            links.push_back(c.link);
+        if (!known(pair.link) && !secret(pair.link.a) && !secret(pair.link.b) && rng.chance(30)) {
+            links.push_back(pair.link);
             --wanted;
         }
     }

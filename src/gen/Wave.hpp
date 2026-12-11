@@ -9,7 +9,6 @@ namespace dg {
 
 // What lies on one side of a tile: two neighbours must agree on it.
 enum class Socket : std::uint8_t { Wall, Narrow, Medium, Wide, Open };
-constexpr int SocketCount = 5;
 
 // Cells dug across a side by a passage, 0 for the other sockets.
 constexpr int passageWidth(Socket s)
@@ -23,8 +22,8 @@ struct Tile {
     int weight = 0;
 };
 
-// Wave Function Collapse: fills a grid with tiles whose sides all match, with
-// walls all around. Row by row; empty in the unlikely case it gives up.
-std::vector<Tile> collapseWave(int columns, int rows, Rng& rng);
+// Assembles rooms and corridors into a map, with walls all around. Row by row;
+// empty in the unlikely case it finds nothing.
+std::vector<Tile> assembleTiles(int columns, int rows, Rng& rng);
 
 } // namespace dg

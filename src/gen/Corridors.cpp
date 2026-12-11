@@ -1,19 +1,19 @@
 #include "gen/Steps.hpp"
 
-#include <algorithm>
-#include <functional>
-#include <limits>
-#include <queue>
+#include "dg/algo/Mask.hpp"
+#include "dg/algo/Path.hpp"
 
 namespace dg {
 
 namespace {
 
-// Dijkstra over (cell, direction): the direction allows a cost on each turn.
 std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise)
 {
     const bool maze = isMaze(d.seed.algorithm);
-    const auto cellCost = [&](int x, int y) {
+    const auto cellCost = [&](Point p) {
+        const auto [x, y] = p;
+        if (x < 3 || y < 3 || x >= d.width() - 3 || y >= d.height() - 3)
+            return -1;
         const int room = d.roomAt(x, y);
         if (room == from.id || room == to.id)
             return 5;
@@ -34,45 +34,7 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
         return cost;
     };
 
-    const std::size_t count = d.cells.size() * 4;
-    std::vector<int> best(count, std::numeric_limits<int>::max());
-    std::vector<int> parent(count, -1);
-    using Entry = std::pair<int, int>; // cost, state
-    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
-    const auto state = [&](Point p, int dir) { return static_cast<int>(d.index(p.x, p.y)) * 4 + dir; };
-
-    for (int dir = 0; dir < 4; ++dir) {
-        best[static_cast<std::size_t>(state(from.center, dir))] = 0;
-        queue.push({0, state(from.center, dir)});
-    }
-    const int turnCost = maze ? 0 : winding ? 4 : 25;
-    while (!queue.empty()) {
-        const auto [cost, s] = queue.top();
-        queue.pop();
-        if (cost > best[static_cast<std::size_t>(s)])
-            continue;
-        const Point p{(s / 4) % d.width(), (s / 4) / d.width()};
-        if (p == to.center) {
-            std::vector<Point> path;
-            for (int cur = s; cur >= 0; cur = parent[static_cast<std::size_t>(cur)])
-                path.push_back({(cur / 4) % d.width(), (cur / 4) / d.width()});
-            std::reverse(path.begin(), path.end());
-            return path;
-        }
-        for (int dir = 0; dir < 4; ++dir) {
-            const Point n{p.x + Directions[dir].x, p.y + Directions[dir].y};
-            if (n.x < 3 || n.y < 3 || n.x >= d.width() - 3 || n.y >= d.height() - 3)
-                continue;
-            const int total = cost + cellCost(n.x, n.y) + (dir == s % 4 ? 0 : turnCost);
-            const int ns = state(n, dir);
-            if (total < best[static_cast<std::size_t>(ns)]) {
-                best[static_cast<std::size_t>(ns)] = total;
-                parent[static_cast<std::size_t>(ns)] = s;
-                queue.push({total, ns});
-            }
-        }
-    }
-    return {};
+    return cheapestPath(d.width(), d.height(), from.center, to.center, maze ? 0 : winding ? 4 : 25, cellCost);
 }
 
 } // namespace
@@ -124,51 +86,30 @@ void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng)
 
 void joinMaze(Dungeon& d)
 {
-    std::vector<bool> reached(d.cells.size(), false);
-    const auto flood = [&](Point start) {
-        std::vector<Point> queue{start};
-        reached[d.index(start.x, start.y)] = true;
-        for (std::size_t i = 0; i < queue.size(); ++i)
-            for (const Point dir : Directions) {
-                const Point n{queue[i].x + dir.x, queue[i].y + dir.y};
-                if (d.isFloor(n.x, n.y) && !reached[d.index(n.x, n.y)]) {
-                    reached[d.index(n.x, n.y)] = true;
-                    queue.push_back(n);
-                }
-            }
-    };
     if (d.rooms.empty())
         return;
-    flood(d.rooms.front().center);
+    Mask reached(d.width(), d.height());
+    const auto reach = [&](Point start) {
+        for (const Point p : flood(d.width(), d.height(), start, [&](Point p) { return d.isFloor(p.x, p.y) && !reached[p]; }).order)
+            reached[p] = 1;
+    };
+    reach(d.rooms.front().center);
 
+    const auto inMap = [&](Point p) { return p.x >= 3 && p.y >= 3 && p.x < d.width() - 3 && p.y < d.height() - 3; };
     for (int y = 0; y < d.height(); ++y)
         for (int x = 0; x < d.width(); ++x) {
-            if (!d.isFloor(x, y) || reached[d.index(x, y)])
+            if (!d.isFloor(x, y) || reached[{x, y}])
                 continue;
             // Shortest way through the rock to something already reached.
-            std::vector<int> parent(d.cells.size(), -1);
-            std::vector<Point> queue{{x, y}};
-            parent[d.index(x, y)] = static_cast<int>(d.index(x, y));
-            for (std::size_t i = 0; i < queue.size(); ++i) {
-                const Point p = queue[i];
-                if (reached[d.index(p.x, p.y)]) {
-                    for (auto c = static_cast<int>(d.index(p.x, p.y)); parent[static_cast<std::size_t>(c)] != c; c = parent[static_cast<std::size_t>(c)])
-                        if (d.cells[static_cast<std::size_t>(c)] == Cell::Rock) {
-                            d.cells[static_cast<std::size_t>(c)] = Cell::Corridor;
-                            if (isNatural(d.seed.algorithm))
-                                d.smoothness[static_cast<std::size_t>(c)] = 2;
-                        }
-                    break;
-                }
-                for (const Point dir : Directions) {
-                    const Point n{p.x + dir.x, p.y + dir.y};
-                    if (n.x < 3 || n.y < 3 || n.x >= d.width() - 3 || n.y >= d.height() - 3 || parent[d.index(n.x, n.y)] >= 0)
-                        continue;
-                    parent[d.index(n.x, n.y)] = static_cast<int>(d.index(p.x, p.y));
-                    queue.push_back(n);
-                }
-            }
-            flood({x, y});
+            const Flood dig = flood(d.width(), d.height(), {x, y}, inMap, [&](Point p) { return reached[p] != 0; });
+            if (dig.found)
+                for (const Point p : dig.pathFrom(*dig.found))
+                    if (d.cells[p] == Cell::Rock) {
+                        d.cells[p] = Cell::Corridor;
+                        if (isNatural(d.seed.algorithm))
+                            d.smoothness[p] = 2;
+                    }
+            reach({x, y});
         }
 }
 

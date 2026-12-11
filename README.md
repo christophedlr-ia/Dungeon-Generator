@@ -66,6 +66,7 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 | Bibliothèque | Rôle |
 |---|---|
 | [`core`](libs/core) | points, grilles, tirages aléatoires |
+| [`algo`](libs/algo) | algorithmes de génération, utilisables hors des donjons |
 | [`map`](libs/map) | carte, format JSON, couches, anomalies |
 
 ## Commandes

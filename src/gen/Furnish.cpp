@@ -1,5 +1,7 @@
 #include "gen/Steps.hpp"
 
+#include "dg/algo/Path.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,22 +10,9 @@ namespace dg {
 namespace {
 
 // Walking distance from a cell to every floor cell, -1 when unreachable.
-std::vector<int> floodDistance(const Dungeon& d, Point start)
+Grid<int> floodDistance(const Dungeon& d, Point start)
 {
-    std::vector<int> dist(d.cells.size(), -1);
-    std::vector<Point> queue{start};
-    dist[d.index(start.x, start.y)] = 0;
-    for (std::size_t i = 0; i < queue.size(); ++i) {
-        const Point p = queue[i];
-        for (const Point dir : Directions) {
-            const Point n{p.x + dir.x, p.y + dir.y};
-            if (d.isFloor(n.x, n.y) && dist[d.index(n.x, n.y)] < 0) {
-                dist[d.index(n.x, n.y)] = dist[d.index(p.x, p.y)] + 1;
-                queue.push_back(n);
-            }
-        }
-    }
-    return dist;
+    return flood(d.width(), d.height(), start, [&](Point p) { return d.isFloor(p.x, p.y); }).distances();
 }
 
 struct Tint {
@@ -383,7 +372,7 @@ void assignRoles(Dungeon& d, Rng& rng)
 {
     if (d.rooms.empty() || d.seed.algorithm == Algorithm::Grammar)
         return; // the grammar has already chosen them
-    const auto reach = [&](const std::vector<int>& dist, const Room& r) { return dist[d.index(r.center.x, r.center.y)]; };
+    const auto reach = [&](const Grid<int>& dist, const Room& r) { return dist[d.index(r.center.x, r.center.y)]; };
 
     // Entrance and throne room sit as far apart as possible.
     const auto probe = floodDistance(d, rng.pick(d.rooms).center);

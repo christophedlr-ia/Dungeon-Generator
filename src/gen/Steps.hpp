@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dg/algo/Graph.hpp"
 #include "dg/core/Rng.hpp"
 #include "gen/Dungeon.hpp"
 
@@ -7,10 +8,6 @@
 
 // Internal generation steps, in call order.
 namespace dg {
-
-struct Link {
-    int a = 0, b = 0;
-};
 
 // Places the rooms and returns the links which connect all of them.
 std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);
