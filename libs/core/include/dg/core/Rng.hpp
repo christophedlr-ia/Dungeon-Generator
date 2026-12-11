@@ -28,6 +28,8 @@ constexpr std::uint32_t hashCell(int x, int y, std::uint32_t seed = 0)
 
 // SplitMix64. The standard distributions are implementation-defined, so every
 // draw goes through the helpers below: one seed gives one dungeon everywhere.
+// Never draw twice in the arguments of a call or the operands of an operator:
+// compilers are free to choose which one comes first.
 class Rng {
 public:
     explicit constexpr Rng(std::uint64_t seed) : m_state(seed) {}

@@ -82,8 +82,9 @@ private:
     void drop(PropKind kind, Point p, float size = 1.f, float jitter = 0.f, bool spin = false)
     {
         busy[d.index(p.x, p.y)] = true;
-        prop(kind, static_cast<float>(p.x) + 0.5f + rng.real(-jitter, jitter), static_cast<float>(p.y) + 0.5f + rng.real(-jitter, jitter), size,
-            spin ? rng.real(0.f, 6.283f) : 0.f);
+        const float angle = spin ? rng.real(0.f, 6.283f) : 0.f;
+        const float dy = rng.real(-jitter, jitter), dx = rng.real(-jitter, jitter);
+        prop(kind, static_cast<float>(p.x) + 0.5f + dx, static_cast<float>(p.y) + 0.5f + dy, size, angle);
     }
 
     void torch(Point floor, Tint t, float radius)
@@ -444,7 +445,8 @@ std::string dungeonName(Algorithm algorithm, Rng& rng)
 
     const std::string place = rng.pick(isNatural(algorithm) ? wild : built);
     const std::string first = rng.pick(start);
-    const std::string owner = first + rng.pick(middle) + rng.pick(end);
+    const std::string last = rng.pick(end), link = rng.pick(middle);
+    const std::string owner = first + link + last;
     const bool vowel = std::string("AEIOU").find(first[0]) != std::string::npos;
     return place + (vowel ? " d'" : " de ") + owner;
 }

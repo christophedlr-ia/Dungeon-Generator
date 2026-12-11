@@ -84,8 +84,9 @@ bool tryRoom(Dungeon& d, const Rect& box, int margin, Rng& rng)
 // Random box anywhere on the map; sizes favour medium rooms.
 Rect randomBox(const Dungeon& d, int lo, int hi, Rng& rng)
 {
-    const int w = (rng.range(lo, hi) + rng.range(lo, hi)) / 2 + rng.range(0, 2);
-    const int h = std::max(lo, (rng.range(lo, hi) + rng.range(lo, hi)) / 2 - rng.range(0, 1));
+    const int w1 = rng.range(lo, hi), w2 = rng.range(lo, hi), wider = rng.range(0, 2);
+    const int h1 = rng.range(lo, hi), h2 = rng.range(lo, hi), lower = rng.range(0, 1);
+    const int w = (w1 + w2) / 2 + wider, h = std::max(lo, (h1 + h2) / 2 - lower);
     return {rng.range(Border, d.width - Border - w), rng.range(Border, d.height - Border - h), w, h};
 }
 
@@ -256,8 +257,10 @@ std::vector<Link> layoutScatter(Dungeon& d, Rng& rng)
         }
         d.rooms.pop_back();
     }
-    for (int i = area / 20; i > 0; --i)
-        tryRoom(d, randomBox(d, 5, 11, rng), rng.range(2, 4), rng);
+    for (int i = area / 20; i > 0; --i) {
+        const int margin = rng.range(2, 4);
+        tryRoom(d, randomBox(d, 5, 11, rng), margin, rng);
+    }
     return spanningTree(d);
 }
 
@@ -829,10 +832,13 @@ void layoutLSystem(Dungeon& d, Rng& rng)
 
     const int w = rng.range(8, 12), h = rng.range(8, 10);
     tryRoom(d, {d.width / 2 - w / 2 + rng.range(-5, 5), d.height / 2 - h / 2 + rng.range(-3, 3), w, h}, 0, rng);
-    follow(grow("[A][+A][++A]-A"), 0, rng.range(0, 3), 0);
+    const int heading = rng.range(0, 3);
+    follow(grow("[A][+A][++A]-A"), 0, heading, 0);
     // New shoots, as long as the plant is too small for its pot.
-    for (int tries = 0; tries < 300 && d.rooms.size() < wanted; ++tries)
-        follow(grow("A"), rng.range(0, static_cast<int>(d.rooms.size()) - 1), rng.range(0, 3), 2);
+    for (int tries = 0; tries < 300 && d.rooms.size() < wanted; ++tries) {
+        const int way = rng.range(0, 3), root = rng.range(0, static_cast<int>(d.rooms.size()) - 1);
+        follow(grow("A"), root, way, 2);
+    }
 }
 
 // Diffusion-limited aggregation: particles wander at random and freeze as soon

@@ -97,7 +97,8 @@ Mask buildShape(Shape& shape, int w, int h, Rng& rng)
     case Shape::Corner: {
         const int cw = rng.range(w / 3, w - 3), ch = rng.range(h / 3, h - 3);
         m.fill(0, 0, w, h, true);
-        m.fill(rng.chance(50) ? 0 : w - cw, rng.chance(50) ? 0 : h - ch, cw, ch, false);
+        const int y = rng.chance(50) ? 0 : h - ch, x = rng.chance(50) ? 0 : w - cw;
+        m.fill(x, y, cw, ch, false);
         break;
     }
     case Shape::Tee: {
@@ -124,7 +125,8 @@ Mask buildShape(Shape& shape, int w, int h, Rng& rng)
     case Shape::Composite:
         for (int i = rng.range(2, 3); i > 0; --i) {
             const int rw = rng.range(w / 2, w - 1), rh = rng.range(h / 2, h - 1);
-            m.fill(rng.range(0, w - rw), rng.range(0, h - rh), rw, rh, true);
+            const int y = rng.range(0, h - rh), x = rng.range(0, w - rw);
+            m.fill(x, y, rw, rh, true);
         }
         break;
     case Shape::Cave:
