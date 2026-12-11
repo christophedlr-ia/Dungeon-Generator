@@ -110,7 +110,7 @@ void TextField::draw(sf::RenderTarget& target, const sf::Font& font, const sf::F
     // Shrink long texts rather than scrolling them.
     const float room = rect.size.x - 24.f;
     sf::Text text(font, m_text, 22);
-    while (text.getCharacterSize() > 11 && text.getLocalBounds().size.x > room)
+    while (text.getCharacterSize() > 8 && text.getLocalBounds().size.x > room)
         text.setCharacterSize(text.getCharacterSize() - 1);
     const sf::Vector2f origin{rect.position.x + 12.f, std::round(rect.position.y + (rect.size.y - static_cast<float>(text.getCharacterSize()) * 1.3f) / 2.f)};
     text.setPosition(origin);

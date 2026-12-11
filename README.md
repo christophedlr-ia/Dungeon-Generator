@@ -44,6 +44,16 @@ lui-même, car il contient aussi l'algorithme et la taille : `BM-K7RM2QXD`.
 
 Une graine saisie sans préfixe (`BONJOUR`) garde l'algorithme et la taille sélectionnés.
 
+### Donjons hybrides
+
+Le bouton *Hybride* mélange plusieurs algorithmes, chacun avec sa taille : un clic sur un
+algorithme le fait passer de petit à moyen puis grand, un clic droit le retire. Les plans sont
+emboîtés puis reliés par des couloirs. La carte prend la place qu'il faut ; la taille globale
+ne fait que resserrer ou agrandir chaque plan, de 20 % au plus.
+
+Exemple de code : `M+BGCP-K7RM2QXD`, de taille globale moyenne, avec une grande Partition et de
+petites Cavernes.
+
 ## Export JSON
 
 Le bouton *Exporter* (ou `E`) enregistre le donjon affiché dans `~/Dungeon-Generator`, au

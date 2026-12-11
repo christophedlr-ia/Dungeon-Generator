@@ -15,12 +15,18 @@ bool SidePanel::handle(const sf::Event& event)
     if (const auto* e = event.getIf<sf::Event::MouseButtonPressed>()) {
         m_mouse = sf::Vector2f(e->position);
         const bool inside = m_mouse.x < Width;
-        if (inside && e->button != sf::Mouse::Button::Left)
+        const bool right = e->button == sf::Mouse::Button::Right;
+        if (inside && !right && e->button != sf::Mouse::Button::Left)
             return true;
         const Button* pressed = nullptr;
         for (const Button& b : m_buttons)
             if (inside && b.rect.contains(m_mouse))
                 pressed = &b;
+        if (inside && right) {
+            if (pressed && pressed->alternate)
+                pressed->alternate();
+            return true;
+        }
         // The buttons may need what is being typed.
         if (!pressed)
             for (Field& f : m_fields) {

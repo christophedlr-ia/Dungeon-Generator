@@ -2,6 +2,7 @@
 
 #include "dg/core/Rng.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <random>
 
@@ -16,6 +17,15 @@ constexpr std::string_view Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 std::string Seed::code() const
 {
     std::string out;
+    if (hybrid()) {
+        out += SizeLetters[static_cast<std::size_t>(size)];
+        out += '+';
+        for (const Part& part : parts) {
+            out += AlgorithmLetters[static_cast<std::size_t>(part.algorithm)];
+            out += SizeLetters[static_cast<std::size_t>(part.size)];
+        }
+        return out + '-' + text;
+    }
     out += AlgorithmLetters[static_cast<std::size_t>(algorithm)];
     out += SizeLetters[static_cast<std::size_t>(size)];
     return out + '-' + text;
@@ -25,6 +35,49 @@ std::uint64_t Seed::hash() const
 {
     return hashText(code());
 }
+
+const Seed::Part* Seed::find(Algorithm wanted) const
+{
+    const auto it = std::find_if(parts.begin(), parts.end(), [&](const Part& p) { return p.algorithm == wanted; });
+    return it == parts.end() ? nullptr : &*it;
+}
+
+void Seed::setPart(Algorithm wanted, DungeonSize newSize)
+{
+    removePart(wanted);
+    parts.insert(std::find_if(parts.begin(), parts.end(), [&](const Part& p) { return p.algorithm > wanted; }), {wanted, newSize});
+}
+
+void Seed::removePart(Algorithm wanted)
+{
+    std::erase_if(parts, [&](const Part& p) { return p.algorithm == wanted; });
+}
+
+namespace {
+
+// Reads "M+BGCP-"; returns the length of the prefix, 0 when it is not one.
+std::size_t parseHybrid(std::string_view code, Seed& out)
+{
+    const auto dash = code.find('-');
+    if (dash == std::string_view::npos || dash < 4 || dash % 2 != 0 || dash + 1 == code.size() || code[1] != '+')
+        return 0;
+    const auto size = SizeLetters.find(code[0]);
+    if (size == std::string_view::npos)
+        return 0;
+    Seed found;
+    for (std::size_t i = 2; i < dash; i += 2) {
+        const auto a = AlgorithmLetters.find(code[i]), s = SizeLetters.find(code[i + 1]);
+        if (a == std::string_view::npos || s == std::string_view::npos)
+            return 0;
+        found.setPart(static_cast<Algorithm>(a), static_cast<DungeonSize>(s));
+    }
+    out.size = static_cast<DungeonSize>(size);
+    out.parts = std::move(found.parts);
+    out.algorithm = out.parts.front().algorithm;
+    return dash + 1;
+}
+
+} // namespace
 
 Seed Seed::parse(std::string_view input, const Seed& current)
 {
@@ -42,18 +95,22 @@ Seed Seed::parse(std::string_view input, const Seed& current)
     trim(clean);
 
     Seed out = current;
-    if (clean.size() > 3 && clean[2] == '-') {
+    if (const std::size_t prefix = parseHybrid(clean, out)) {
+        clean.erase(0, prefix);
+        trim(clean);
+    } else if (clean.size() > 3 && clean[2] == '-') {
         const auto a = AlgorithmLetters.find(clean[0]);
         const auto s = SizeLetters.find(clean[1]);
         if (a != std::string_view::npos && s != std::string_view::npos) {
             out.algorithm = static_cast<Algorithm>(a);
             out.size = static_cast<DungeonSize>(s);
+            out.parts.clear();
             clean.erase(0, 3);
             trim(clean);
         }
     }
     // Keep code() within MaxCodeLength so that it can be typed back in full.
-    out.text = clean.substr(0, MaxCodeLength - 3);
+    out.text = clean.substr(0, MaxTextLength);
     trim(out.text);
     return out;
 }

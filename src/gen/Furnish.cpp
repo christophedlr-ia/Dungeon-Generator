@@ -368,9 +368,9 @@ private:
 
 } // namespace
 
-void assignRoles(Dungeon& d, Rng& rng)
+void assignRoles(Dungeon& d, Rng& rng, const std::vector<bool>& themed)
 {
-    if (d.rooms.empty() || d.seed.algorithm == Algorithm::Grammar)
+    if (d.rooms.empty() || (!d.seed.hybrid() && d.seed.algorithm == Algorithm::Grammar))
         return; // the grammar has already chosen them
     const auto reach = [&](const Grid<int>& dist, const Room& r) { return dist[d.index(r.center.x, r.center.y)]; };
 
@@ -382,7 +382,13 @@ void assignRoles(Dungeon& d, Rng& rng)
     Room* boss = &*std::max_element(d.rooms.begin(), d.rooms.end(), [&](const Room& a, const Room& b) { return bossScore(a) < bossScore(b); });
 
     for (Room& r : d.rooms) {
-        if (r.shape == Shape::Cave) {
+        if (!themed.empty() && themed[static_cast<std::size_t>(r.id)]) {
+            // There is only one of each in the whole dungeon.
+            if (r.role == Role::Entrance)
+                r.role = Role::Hall;
+            else if (r.role == Role::Boss)
+                r.role = Role::Guard;
+        } else if (r.shape == Shape::Cave) {
             r.role = rng.pick(std::vector<Role>{Role::Grotto, Role::Grotto, Role::Grotto, Role::Ossuary, Role::Flooded});
         } else {
             std::vector<Role> pool{Role::Hall, Role::Hall, Role::Guard, Role::Guard, Role::Crypt, Role::Crypt, Role::Ossuary, Role::Flooded, Role::Ritual};

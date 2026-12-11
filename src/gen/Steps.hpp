@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dg/algo/Graph.hpp"
+#include "dg/algo/Mask.hpp"
 #include "dg/core/Rng.hpp"
 #include "gen/Dungeon.hpp"
 
@@ -35,10 +36,21 @@ void joinMaze(Dungeon& d);
 void addLoops(const Dungeon& d, std::vector<Link>& links, Rng& rng);
 
 // Digs along the path of the corridor, up to the room walls.
-void carveCorridor(Dungeon& d, const Corridor& corridor, bool natural);
+// The walls within `mazes` are opened no more than needed.
+void carveCorridor(Dungeon& d, const Corridor& corridor, bool natural, const Mask* mazes = nullptr);
+std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise, const Mask* mazes = nullptr);
 void digCorridors(Dungeon& d, const std::vector<Link>& links, Rng& rng);
 void placeDoors(Dungeon& d, Rng& rng);
-void assignRoles(Dungeon& d, Rng& rng);
+
+// --- Hybrids: several algorithms in one dungeon ---
+// Fits the plans together, whatever the size of the map it takes, and returns
+// the part each room comes from.
+std::vector<int> assembleParts(Dungeon& d, const std::vector<Dungeon>& parts, Rng& rng);
+// Digs the corridors from one part to another.
+void connectParts(Dungeon& d, const std::vector<Dungeon>& parts, const std::vector<int>& partOf, Rng& rng);
+
+// The rooms of `themed` already have theirs, which they keep.
+void assignRoles(Dungeon& d, Rng& rng, const std::vector<bool>& themed = {});
 void furnish(Dungeon& d, Rng& rng);
 std::string dungeonName(Algorithm algorithm, Rng& rng);
 

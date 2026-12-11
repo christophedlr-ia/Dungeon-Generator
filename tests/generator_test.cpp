@@ -1,4 +1,5 @@
 // Checks, over many seeds, what every dungeon must guarantee.
+#include "dg/core/Rng.hpp"
 #include "dg/map/MapFile.hpp"
 #include "gen/Generator.hpp"
 
@@ -57,6 +58,77 @@ bool readsBack(const Dungeon& d)
     return toJson(m) == json && m.cells == d.cells && m.roomIds == d.roomIds && m.smoothness == d.smoothness && m.water == d.water;
 }
 
+void hybrids()
+{
+    // --- Codes ---
+    const Seed current{Algorithm::Wave, DungeonSize::Small, "X"};
+    const auto code = [&](const char* text) { return Seed::parse(text, current).code(); };
+    check(code("g+cpbm-abc") == "G+BMCP-ABC", "G+CPBM-ABC", "the parts must be put in order");
+    check(code("M+BPBG-A") == "M+BG-A", "M+BPBG-A", "an algorithm is used only once");
+    check(code("M+BP-A-B") == "M+BP-A-B", "M+BP-A-B", "the text may have a dash");
+    for (const char* text : {"M+-ABC", "M+B-ABC", "M+BZ-ABC", "Z+BP-ABC", "M+BP-", "+", "M+"})
+        check(!Seed::parse(text, current).hybrid(), text, "this is not a hybrid");
+    Seed mixed = Seed::parse("M+BPCG-ABC", current);
+    check(Seed::parse("HELLO", mixed).code() == "M+BPCG-HELLO", "HELLO", "a bare seed keeps the parts");
+    check(Seed::parse("DM-ABC", mixed).code() == "DM-ABC", "DM-ABC", "a plain code drops the parts");
+    Seed all{Algorithm::Partition, DungeonSize::Medium, std::string(Seed::MaxTextLength, 'X')};
+    for (int a = 0; a < AlgorithmCount; ++a)
+        all.setPart(static_cast<Algorithm>(a), DungeonSize::Large);
+    check(all.code().size() == Seed::MaxCodeLength && Seed::parse(all.code(), current).code() == all.code(), all.code(), "the longest code must read back");
+
+    // --- Dungeons ---
+    std::size_t largest = 0;
+    const auto verify = [&](const Seed& seed, bool twice) {
+        const Dungeon d = generate(seed);
+        const std::string name = seed.code();
+        check(connected(d), name, "every floor cell must be reachable");
+        check(d.rooms.size() >= 4 * seed.parts.size(), name, "too few rooms");
+        for (const Role role : {Role::Entrance, Role::Boss})
+            check(std::count_if(d.rooms.begin(), d.rooms.end(), [&](const Room& r) { return r.role == role; }) == 1, name, "one entrance and one throne room");
+        check(std::any_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Treasure; }), name, "at least one treasure");
+        for (std::size_t i = 0; i < d.rooms.size(); ++i) {
+            const Room& r = d.rooms[i];
+            check(r.id == static_cast<int>(i) && d.roomAt(r.center.x, r.center.y) == r.id, name, "the rooms must be where they say");
+            check(std::all_of(r.cells.begin(), r.cells.end(), [&](Point p) { return d.roomAt(p.x, p.y) == r.id && d.at(p.x, p.y) == Cell::Room; }), name, "the parts must not overlap");
+        }
+        for (const Corridor& c : d.corridors)
+            check(!c.path.empty() && std::all_of(c.path.begin(), c.path.end(), [&](Point p) { return d.isFloor(p.x, p.y); }), name, "corridors must be floors");
+        if (twice) {
+            const Dungeon e = generate(Seed::parse(name, current));
+            check(toJson(d) == toJson(e) && sameDecor(d, e), name, "the code must rebuild the same dungeon");
+            check(readsBack(d), name, "the exported map must read back");
+        }
+        largest = std::max(largest, d.cells.size());
+        return d;
+    };
+    // Every pair, then larger and larger lots.
+    for (int a = 0; a < AlgorithmCount; ++a)
+        for (int b = a; b < AlgorithmCount; ++b)
+            for (int s = 0; s < 3; ++s) {
+                Seed seed{Algorithm::Partition, static_cast<DungeonSize>(s), "MIX"};
+                seed.setPart(static_cast<Algorithm>(a), static_cast<DungeonSize>((a + s) % 3));
+                seed.setPart(static_cast<Algorithm>(b), static_cast<DungeonSize>((b + 2 * s) % 3));
+                verify(seed, s == 0);
+            }
+    Rng rng(42);
+    for (int i = 0; i < 25; ++i) {
+        Seed seed{Algorithm::Partition, static_cast<DungeonSize>(i % 3), "LOT" + std::to_string(i)};
+        for (int n = 3 + i % 4; n > 0; --n) {
+            const auto algorithm = static_cast<Algorithm>(rng.range(0, AlgorithmCount - 1));
+            seed.setPart(algorithm, static_cast<DungeonSize>(rng.range(0, 2)));
+        }
+        verify(seed, i < 5);
+    }
+    verify(all, false);
+
+    // The global size only pulls on the parts.
+    const auto cells = [&](const char* text) { return verify(Seed::parse(text, current), false).cells.size(); };
+    check(cells("P+BMDM-FIT") < cells("G+BMDM-FIT"), "BMDM-FIT", "the global size must matter");
+    check(cells("M+BGDG-FIT") > generate(Seed::parse("BG-FIT", current)).cells.size(), "M+BGDG-FIT", "nothing may be cut");
+    check(cells("M+BPDP-FIT") < cells("M+BMDM-FIT") && cells("M+BMDM-FIT") < cells("M+BGDG-FIT"), "FIT", "the sizes must matter");
+    std::printf("hybrids: up to %zu cells\n", largest);
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -67,6 +139,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    hybrids();
     std::set<Shape> shapes;
     std::set<int> widths;
     for (int a = 0; a < AlgorithmCount; ++a)

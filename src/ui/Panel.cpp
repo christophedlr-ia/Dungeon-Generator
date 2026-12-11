@@ -7,7 +7,7 @@ namespace dg {
 
 namespace {
 constexpr float SeedY = 140.f, AlgorithmY = 318.f, SizeY = 554.f, FactsY = 624.f;
-constexpr std::size_t CopyButton = 1;
+constexpr std::size_t CopyButton = 1, FirstAlgorithm = 4;
 } // namespace
 
 Panel::Panel(const Fonts& fonts, Actions actions)
@@ -25,20 +25,22 @@ Panel::Panel(const Fonts& fonts, Actions actions)
                              m_copiedUntil = m_time + 1.6f;
                          }, {}});
     m_buttons.push_back({{{Left, SeedY + 116.f}, {Inner, 50.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
+    m_buttons.push_back({{{Left + Inner - 84.f, AlgorithmY - 2.f}, {84.f, 24.f}}, "Hybride", [this] { m_actions.toggleHybrid(); }, [this] { return m_wanted.hybrid(); }});
     for (int i = 0; i < AlgorithmCount; ++i) {
         const auto algorithm = static_cast<Algorithm>(i);
         const sf::Vector2f position{Left + static_cast<float>(i % 2) * (half + 8.f), AlgorithmY + 24.f + static_cast<float>(i / 2) * 26.f};
         const bool alone = i % 2 == 0 && i + 1 == AlgorithmCount; // takes the whole row
-        m_buttons.push_back({{position, {alone ? Inner : half, 24.f}}, label(algorithm), [this, algorithm] { m_actions.setAlgorithm(algorithm); },
-            [this, algorithm] { return m_current.algorithm == algorithm; }});
+        m_buttons.push_back({{position, {alone ? Inner : half, 24.f}}, label(algorithm), [this, algorithm] { m_wanted.hybrid() ? m_actions.cyclePart(algorithm) : m_actions.setAlgorithm(algorithm); },
+            [this, algorithm] { return m_wanted.hybrid() ? m_wanted.find(algorithm) != nullptr : m_wanted.algorithm == algorithm; }, false, {},
+            [this, algorithm] { m_actions.removePart(algorithm); }});
     }
     for (int i = 0; i < 3; ++i) {
         const float x = Left + static_cast<float>(i) * (third + 6.f);
         const auto size = static_cast<DungeonSize>(i);
         m_buttons.push_back({{{x, SizeY + 24.f}, {third, 34.f}}, label(size), [this, size] { m_actions.setSize(size); },
-            [this, size] { return m_current.size == size; }});
+            [this, size] { return m_wanted.size == size; }});
     }
-    const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 144.f}, {third, 34.f}); };
+    const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 150.f}, {third, 34.f}); };
     m_buttons.push_back({inRow(0), "Noms", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
     m_buttons.push_back({inRow(1), "Recentrer", [this] { m_actions.recenter(); }, {}});
     m_buttons.push_back({inRow(2), "Exporter", [this] { m_actions.exportMap(); }, {}});
@@ -48,6 +50,16 @@ void Panel::update(float dt)
 {
     SidePanel::update(dt);
     m_buttons[CopyButton].text = m_time < m_copiedUntil ? "Copiée !" : "Copier la graine";
+}
+
+void Panel::setWanted(const Seed& seed)
+{
+    static const char* const letters[] = {"P", "M", "G"};
+    m_wanted = seed;
+    for (int i = 0; i < AlgorithmCount; ++i) {
+        const Seed::Part* part = seed.find(static_cast<Algorithm>(i));
+        m_buttons[FirstAlgorithm + static_cast<std::size_t>(i)].badge = part ? letters[static_cast<int>(part->size)] : "";
+    }
 }
 
 void Panel::show(const Dungeon& d)
@@ -67,6 +79,7 @@ void Panel::show(const Dungeon& d)
         ++widths[std::clamp(c.width, 1, 3)];
     const auto n = [](auto v) { return std::to_string(v); };
     m_facts = {
+        {"Dimensions", n(d.width()) + " × " + n(d.height()) + " cases"},
         {"Salles", n(d.rooms.size()) + " (" + n(shapes.size()) + (shapes.size() > 1 ? " formes)" : " forme)")},
         {"Couloirs", n(d.corridors.size())},
         {"Étroits · moyens · larges", n(widths[1]) + " · " + n(widths[2]) + " · " + n(widths[3])},
@@ -82,15 +95,15 @@ void Panel::drawContent(sf::RenderTarget& target, float height) const
 
     const auto heading = [&](const char* text, float y) { drawHeading(target, m_fonts, text, {Left, y}, Width - Left); };
     heading("Graine", SeedY);
-    heading("Algorithme", AlgorithmY);
+    drawHeading(target, m_fonts, m_wanted.hybrid() ? "Algorithmes" : "Algorithme", {Left, AlgorithmY}, Width - Left - 92.f);
     static const char* const about[] = {"Salles découpées, couloirs ordonnés", "Salles éparses reliées au plus court", "Grottes naturelles et galeries", "Salles polygonales, mur contre mur", "Salles et couloirs creusés en titubant", "Dédale de couloirs et de culs-de-sac", "Reliefs érodés, grottes et lacs", "Tuiles assorties, côté contre côté", "Branches qui poussent comme une plante", "Galeries ramifiées comme du corail", "Quartiers à thème, menant au trône", "Galeries sinueuses de grotte en grotte", "Longs couloirs tortueux, demi-tours rares", "Vallées en grottes, plateaux bâtis"};
-    drawText(target, m_fonts.regular, utf8(about[static_cast<int>(m_current.algorithm)]), 15, {Left, AlgorithmY + 207.f}, theme::Muted);
-    heading("Taille", SizeY);
+    drawText(target, m_fonts.regular, utf8(m_wanted.hybrid() ? "Clic : petit, moyen, grand · clic droit : retirer" : about[static_cast<int>(m_wanted.algorithm)]), 15, {Left, AlgorithmY + 207.f}, theme::Muted);
+    heading(m_wanted.hybrid() ? "Taille globale" : "Taille", SizeY);
     heading("Registre", FactsY);
-    float y = FactsY + 26.f;
+    float y = FactsY + 24.f;
     for (const auto& [name, value] : m_facts) {
         drawLine(target, y, name, value);
-        y += 22.f;
+        y += 20.f;
     }
     if (height > 890.f) {
         drawOrnament(target, cx, height - 78.f, Inner / 2.f, theme::Bronze);

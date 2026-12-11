@@ -53,6 +53,33 @@ Application::Application(const std::filesystem::path& executable, const std::str
                   seed.size = size;
                   request(seed);
               },
+              [this] {
+                  Seed seed = m_wanted;
+                  if (seed.hybrid())
+                      seed.parts.clear();
+                  else
+                      seed.setPart(seed.algorithm, seed.size);
+                  request(seed);
+              },
+              [this](Algorithm algorithm) {
+                  const Seed::Part* part = m_wanted.find(algorithm);
+                  Seed seed = m_wanted;
+                  if (!part)
+                      seed.setPart(algorithm, DungeonSize::Small);
+                  else if (part->size != DungeonSize::Large)
+                      seed.setPart(algorithm, part->size == DungeonSize::Small ? DungeonSize::Medium : DungeonSize::Large);
+                  else if (seed.parts.size() > 1)
+                      seed.removePart(algorithm);
+                  else
+                      seed.setPart(algorithm, DungeonSize::Small); // one must remain
+                  request(seed);
+              },
+              [this](Algorithm algorithm) {
+                  Seed seed = m_wanted;
+                  seed.removePart(algorithm);
+                  if (seed.hybrid() && seed.parts != m_wanted.parts)
+                      request(seed);
+              },
               [this] { m_panel.setNamesShown(m_names = !m_names); },
               [this] { recenter(); },
               [this] { exportMap(); },
@@ -96,6 +123,9 @@ void Application::exportMap()
 void Application::request(const Seed& seed)
 {
     m_wanted = seed;
+    if (m_wanted.hybrid())
+        m_wanted.algorithm = m_wanted.parts.front().algorithm;
+    m_panel.setWanted(m_wanted);
     m_pending = true;
 }
 
@@ -123,7 +153,11 @@ void Application::update(float dt)
         m_pending = false;
         m_job = std::async(std::launch::async, [seed = m_wanted, limit = static_cast<int>(sf::Texture::getMaximumSize())] {
             Dungeon dungeon = generate(seed);
-            const int tile = std::clamp(limit / std::max(dungeon.width(), dungeon.height()), 8, 32);
+            // Hybrids may be huge: their cells get smaller rather than fill up
+            // the memory of the graphics card.
+            int tile = std::clamp(limit / std::max(dungeon.width(), dungeon.height()), 8, 32);
+            while (tile > 8 && tile * dungeon.width() * tile * dungeon.height() > 32'000'000)
+                --tile;
             Draft draft = prepare(dungeon, dungeon.props, dungeon.lights, tile);
             return Result{std::move(dungeon), std::move(draft)};
         });

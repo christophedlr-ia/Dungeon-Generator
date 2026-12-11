@@ -24,9 +24,20 @@ void drawButton(sf::RenderTarget& target, const Fonts& fonts, const Button& b, s
     target.draw(fill, 4, sf::PrimitiveType::TriangleStrip);
     drawFrame(target, b.rect, hover || active ? theme::Gold : theme::Bronze);
 
-    const unsigned size = b.primary ? 28u : 16u;
-    drawText(target, b.primary ? fonts.title : fonts.bold, utf8(b.text), size, {p.x + s.x / 2.f, p.y + (s.y - static_cast<float>(size) * 1.32f) / 2.f},
+    const float mark = b.badge.empty() ? 0.f : 26.f, room = s.x - mark;
+    const sf::Font& font = b.primary ? fonts.title : fonts.bold;
+    unsigned size = b.primary ? 28u : 16u;
+    while (size > 10 && sf::Text(font, utf8(b.text), size).getLocalBounds().size.x > room - 4.f)
+        --size;
+    drawText(target, font, utf8(b.text), size, {p.x + room / 2.f, p.y + (s.y - static_cast<float>(size) * 1.32f) / 2.f},
         active || b.primary || hover ? sf::Color(244, 220, 170) : theme::Text, Align::Center);
+    if (!b.badge.empty()) {
+        sf::RectangleShape rule({1.f, s.y - 10.f});
+        rule.setPosition({p.x + room, p.y + 5.f});
+        rule.setFillColor(theme::Bronze);
+        target.draw(rule);
+        drawText(target, fonts.bold, utf8(b.badge), 16, {p.x + room + mark / 2.f, p.y + (s.y - 16.f * 1.32f) / 2.f}, theme::Gold, Align::Center);
+    }
 }
 
 void drawHeading(sf::RenderTarget& target, const Fonts& fonts, const std::string& text, sf::Vector2f position, float right)

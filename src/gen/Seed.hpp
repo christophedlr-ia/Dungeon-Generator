@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace dg {
 
@@ -27,12 +28,32 @@ enum class DungeonSize { Small, Medium, Large };
 // Everything the generator depends on. The textual code ("BM-K7RM2QXD") carries
 // the algorithm and the size along with the seed, so that the code alone always
 // rebuilds the very same dungeon.
+//
+// A hybrid mixes several algorithms, each with its own size: "M+BGCP-K7RM2QXD"
+// is a medium dungeon, out of a large Partition and a small Cavern.
 struct Seed {
     Algorithm algorithm = Algorithm::Partition;
     DungeonSize size = DungeonSize::Medium;
     std::string text;
 
-    static constexpr std::size_t MaxCodeLength = 24;
+    struct Part {
+        Algorithm algorithm = Algorithm::Partition;
+        DungeonSize size = DungeonSize::Medium;
+        bool operator==(const Part&) const = default;
+    };
+    // Those of a hybrid, whose `algorithm` does not matter; in the order of the
+    // algorithms, each of them at most once.
+    std::vector<Part> parts = {};
+
+    static constexpr std::size_t MaxTextLength = 21;
+    static constexpr std::size_t MaxCodeLength = 3 + 2 * AlgorithmCount + MaxTextLength;
+
+    bool hybrid() const { return !parts.empty(); }
+    const Part* find(Algorithm algorithm) const;
+    // Adds or changes a part.
+    void setPart(Algorithm algorithm, DungeonSize size);
+    void removePart(Algorithm algorithm);
+
 
     std::string code() const;
     std::uint64_t hash() const;

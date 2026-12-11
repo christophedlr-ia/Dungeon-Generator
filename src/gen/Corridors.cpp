@@ -5,11 +5,9 @@
 
 namespace dg {
 
-namespace {
-
-std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise)
+std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, bool winding, std::uint32_t noise, const Mask* mazes)
 {
-    const bool maze = isMaze(d.seed.algorithm);
+    const bool maze = !d.seed.hybrid() && isMaze(d.seed.algorithm);
     const auto cellCost = [&](Point p) {
         const auto [x, y] = p;
         if (x < 3 || y < 3 || x >= d.width() - 3 || y >= d.height() - 3)
@@ -21,7 +19,7 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
             return 60; // crossing a third room is a last resort
         if (d.at(x, y) == Cell::Corridor)
             return 6; // share existing corridors
-        int cost = maze ? 400 : 10; // walk the maze rather than break its walls
+        int cost = maze || (mazes && (*mazes)[p]) ? 400 : 10; // walk the maze rather than break its walls
         if (winding)
             cost += static_cast<int>(hashCell(x / 2, y / 2, noise) % 30u);
         // Do not run along room walls, it would knock them down.
@@ -37,14 +35,13 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
     return cheapestPath(d.width(), d.height(), from.center, to.center, maze ? 0 : winding ? 4 : 25, cellCost);
 }
 
-} // namespace
-
-void carveCorridor(Dungeon& d, const Corridor& c, bool natural)
+void carveCorridor(Dungeon& d, const Corridor& c, bool natural, const Mask* mazes)
 {
+    const bool maze = !d.seed.hybrid() && isMaze(d.seed.algorithm);
     std::vector<Point> dig;
     for (const Point p : c.path)
         // A maze already has its passages: only the walls in the way are opened.
-        if (!isMaze(d.seed.algorithm) || !d.isFloor(p.x, p.y))
+        if (!maze || !d.isFloor(p.x, p.y))
             dig.push_back(p);
     const int lo = -(c.width - 1) / 2, hi = c.width / 2;
     for (const Point p : dig)
@@ -54,6 +51,8 @@ void carveCorridor(Dungeon& d, const Corridor& c, bool natural)
                 // of the path itself may open them.
                 const bool pathInRoom = d.roomAt(p.x, p.y) >= 0;
                 if (d.isFloor(x, y) || pathInRoom)
+                    continue;
+                if (mazes && (*mazes)[{x, y}] && Point{x, y} != p)
                     continue;
                 d.cells[d.index(x, y)] = Cell::Corridor;
                 if (natural)

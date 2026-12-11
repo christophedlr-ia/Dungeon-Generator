@@ -13,6 +13,8 @@ struct Button {
     std::function<void()> action;
     std::function<bool()> active; // drawn as selected
     bool primary = false;
+    std::string badge = {};             // small mark on the right
+    std::function<void()> alternate = {}; // right click
 };
 void drawButton(sf::RenderTarget& target, const Fonts& fonts, const Button& button, sf::Vector2f mouse);
 
