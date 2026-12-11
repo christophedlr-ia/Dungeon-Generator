@@ -41,7 +41,9 @@ Application::Application(const std::filesystem::path& executable, const std::str
     , m_panel(fonts(),
           {
               [this] { requestRandom(); },
-              [this] { choosePortion(); },
+              [this] { choose(Element::Portion); },
+              [this] { choose(Element::Room); },
+              [this] { choose(Element::Corridor); },
               [this] { requestBlank(); },
               [this](const std::string& text) {
                   Seed seed = Seed::parse(text, m_wanted);
@@ -90,7 +92,9 @@ Application::Application(const std::filesystem::path& executable, const std::str
               [this] { recenter(); },
               [this] { exportMap(); },
           })
-    , m_dialog(fonts(), [this](PortionDialog::Result result) { m_placement.emplace(std::move(result)); })
+    , m_portionDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
+    , m_roomDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
+    , m_corridorDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
 {
     Seed seed = Seed::parse(seedCode, {});
     if (seed.text.empty())
@@ -100,14 +104,14 @@ Application::Application(const std::filesystem::path& executable, const std::str
 
 bool Application::handle(const sf::Event& event)
 {
-    if (m_dialog.isOpen())
-        return m_dialog.handle(event);
+    if (ElementDialog* dialog = openDialog())
+        return dialog->handle(event);
     if (m_panel.handle(event))
         return true;
     if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>(); press && m_placement && press->button == sf::Mouse::Button::Left) {
         // The mouse may have moved since the last frame.
         m_placement->follow(*m_dungeon, mouseCell());
-        setPortion();
+        setElement();
         return true;
     }
     if (const auto* key = event.getIf<sf::Event::KeyPressed>()) {
@@ -120,7 +124,15 @@ bool Application::handle(const sf::Event& event)
             return true;
         }
         if (key->code == sf::Keyboard::Key::P) {
-            choosePortion();
+            choose(Element::Portion);
+            return true;
+        }
+        if (key->code == sf::Keyboard::Key::S) {
+            choose(Element::Room);
+            return true;
+        }
+        if (key->code == sf::Keyboard::Key::C) {
+            choose(Element::Corridor);
             return true;
         }
         if (key->code == sf::Keyboard::Key::N) {
@@ -139,7 +151,7 @@ void Application::exportMap()
 {
     if (!m_dungeon)
         return;
-    if (m_dungeon->rooms.empty()) {
+    if (m_dungeon->rooms.empty() && m_dungeon->additions == 0) {
         notify("La carte est vierge : rien à exporter");
         return;
     }
@@ -179,34 +191,47 @@ void Application::requestRandom()
     request(seed);
 }
 
-// --- Portions --------------------------------------------------------------------
+// --- Additions -------------------------------------------------------------------
 
-void Application::choosePortion()
+void Application::choose(Element element)
 {
     if (!m_dungeon || m_job.valid() || m_next)
         return;
     m_placement.reset();
     const auto none = [&](Role role) { return std::none_of(m_dungeon->rooms.begin(), m_dungeon->rooms.end(), [&](const Room& r) { return r.role == role; }); };
-    m_dialog.open(none(Role::Entrance), none(Role::Boss));
+    const bool noEntrance = none(Role::Entrance), noThrone = none(Role::Boss);
+    switch (element) {
+    case Element::Portion: m_portionDialog.open(noEntrance, noThrone); break;
+    case Element::Room: m_roomDialog.open(!noEntrance, !noThrone); break;
+    case Element::Corridor: m_corridorDialog.open(); break;
+    }
 }
 
-void Application::setPortion()
+ElementDialog* Application::openDialog()
+{
+    for (ElementDialog* dialog : {static_cast<ElementDialog*>(&m_portionDialog), static_cast<ElementDialog*>(&m_roomDialog), static_cast<ElementDialog*>(&m_corridorDialog)})
+        if (dialog->isOpen())
+            return dialog;
+    return nullptr;
+}
+
+void Application::setElement()
 {
     if (m_job.valid() || m_next || m_placement->pinned())
         return;
     if (!m_placement->fits()) {
-        notify("La portion chevauche ou touche le donjon");
+        notify(m_placement->mayTouch() ? "La place est déjà occupée" : "La portion chevauche ou touche le donjon");
         return;
     }
     const Point at = m_placement->at();
-    const Rect bounds = extended(*m_dungeon, m_placement->portion(), at);
+    const Rect bounds = extended(*m_dungeon, m_placement->element(), at);
     const int most = std::min(4096, static_cast<int>(sf::Texture::getMaximumSize()) / LeastTile);
     if (bounds.w > most || bounds.h > most || bounds.w > MostPixels / (LeastTile * LeastTile) / bounds.h) {
         notify("La carte serait trop grande");
         return;
     }
     m_placement->pin();
-    start(Change::Place, Point{-bounds.x, -bounds.y}, [map = *m_dungeon, portion = m_placement->portion(), at] { return placePortion(map, portion, at); });
+    start(Change::Place, Point{-bounds.x, -bounds.y}, [map = *m_dungeon, element = m_placement->element(), at] { return placePortion(map, element, at); });
 }
 
 void Application::undo()
@@ -261,7 +286,7 @@ void Application::finish(Result result)
     switch (m_change) {
     case Change::New:
         // What was made by hand is not lost.
-        if (m_dungeon && m_dungeon->portions > 0)
+        if (m_dungeon && m_dungeon->additions > 0)
             m_past.push_back({std::move(*m_dungeon), {}});
         m_future.clear();
         break;
@@ -269,7 +294,7 @@ void Application::finish(Result result)
         m_past.push_back({std::move(*m_dungeon), m_shift});
         m_future.clear();
         m_placement.reset();
-        notify("Portion placée · Ctrl+Z pour annuler");
+        notify("Placement effectué · Ctrl+Z pour annuler");
         break;
     case Change::Undo: {
         const std::optional<Point> shift = m_past.back().shift;
@@ -300,7 +325,9 @@ void Application::finish(Result result)
 void Application::update(float dt)
 {
     m_panel.update(dt);
-    m_dialog.update(dt);
+    m_portionDialog.update(dt);
+    m_roomDialog.update(dt);
+    m_corridorDialog.update(dt);
 
     // The generation runs aside, so that the window never freezes.
     if (m_job.valid() && m_job.wait_for(std::chrono::seconds(0)) == std::future_status::ready && (m_change != Change::New || veiled())) {
@@ -323,14 +350,15 @@ void Application::drawOverMap(sf::RenderTarget& target)
         drawLabels(target);
     if (m_placement)
         drawPlacement(target);
-    else if (!m_dialog.isOpen())
+    else if (!openDialog())
         drawRoomTooltip(target);
 }
 
 void Application::drawPanel(sf::RenderTarget& target, float height)
 {
     m_panel.draw(target, height);
-    m_dialog.draw(target);
+    if (ElementDialog* dialog = openDialog())
+        dialog->draw(target);
 }
 
 void Application::drawPlacement(sf::RenderTarget& target)
@@ -342,6 +370,8 @@ void Application::drawPlacement(sf::RenderTarget& target)
         return;
     if (m_placement->fits())
         drawTooltip(target, fonts(), mouse(), "Clic gauche : placer", "Échap : annuler · clic droit : déplacer la carte");
+    else if (m_placement->mayTouch())
+        drawTooltip(target, fonts(), mouse(), "Place occupée", "Deux salles doivent garder un mur entre elles");
     else
         drawTooltip(target, fonts(), mouse(), "Trop près du donjon", "Laissez au moins un mur entre les deux");
 }

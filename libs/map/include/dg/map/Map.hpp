@@ -31,7 +31,7 @@ struct Room {
 };
 
 struct Corridor {
-    int from = 0, to = 0;
+    int from = 0, to = 0; // rooms; -1 when it leads to none
     int width = 1;
     std::vector<Point> path;
     int id = 0;

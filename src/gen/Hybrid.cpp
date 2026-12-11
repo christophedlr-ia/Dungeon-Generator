@@ -114,7 +114,9 @@ void insertPart(Dungeon& d, const Dungeon& part, Point shift)
     }
     for (Corridor corridor : part.corridors) {
         corridor.id = static_cast<int>(d.corridors.size());
-        corridor.from += firstRoom, corridor.to += firstRoom;
+        for (int* room : {&corridor.from, &corridor.to})
+            if (*room >= 0)
+                *room += firstRoom;
         for (Point& p : corridor.path)
             p = moved(p);
         d.corridors.push_back(std::move(corridor));

@@ -142,8 +142,9 @@ Json roomList(const Map& m)
 Json corridorList(const Map& m)
 {
     Json out = Json::array();
+    const auto end = [](int room) { return room < 0 ? Json(nullptr) : Json(room); };
     for (const Corridor& c : m.corridors)
-        out.push_back({{"id", c.id}, {"from", c.from}, {"to", c.to}, {"width", c.width}, {"path", toArray(c.path)}});
+        out.push_back({{"id", c.id}, {"from", end(c.from)}, {"to", end(c.to)}, {"width", c.width}, {"path", toArray(c.path)}});
     return out;
 }
 
@@ -302,11 +303,12 @@ void readRooms(const Json& json, Map& m)
 
 void readCorridors(const Json& json, Map& m)
 {
+    const auto end = [](const Json& room) { return room.is_null() ? -1 : number(room); };
     for (const Json& j : json) {
         Corridor c;
         c.id = number(j.at("id"));
-        c.from = number(j.at("from"));
-        c.to = number(j.at("to"));
+        c.from = end(j.at("from"));
+        c.to = end(j.at("to"));
         c.width = integer(j.at("width"), 1, MaxSide, "width");
         for (const Json& p : j.at("path"))
             c.path.push_back(cellOf(p, m));

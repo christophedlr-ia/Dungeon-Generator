@@ -26,7 +26,7 @@ Panel::Panel(const Fonts& fonts, Actions actions)
                              sf::Clipboard::setString(currentCode());
                              m_copiedUntil = m_time + 1.6f;
                          }, {}});
-    m_buttons.push_back({{{Left, SeedY + 114.f}, {Inner, 44.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
+    m_buttons.push_back({{{Left, SeedY + 114.f}, {Inner - third - 6.f, 44.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
     m_buttons.push_back({{{Left + Inner - 84.f, AlgorithmY - 2.f}, {84.f, 24.f}}, "Hybride", [this] { m_actions.toggleHybrid(); }, [this] { return m_wanted.hybrid(); }});
     for (int i = 0; i < AlgorithmCount; ++i) {
         const auto algorithm = static_cast<Algorithm>(i);
@@ -42,8 +42,13 @@ Panel::Panel(const Fonts& fonts, Actions actions)
         m_buttons.push_back({{{x, SizeY + 24.f}, {third, 34.f}}, label(size), [this, size] { m_actions.setSize(size); },
             [this, size] { return m_wanted.size == size; }});
     }
-    m_buttons.push_back({{{Left, SeedY + 164.f}, {half + 24.f, 30.f}}, "Ajouter une portion", [this] { m_actions.addPortion(); }, {}});
-    m_buttons.push_back({{{Left + half + 32.f, SeedY + 164.f}, {half - 24.f, 30.f}}, "Carte vierge", [this] { m_actions.blankMap(); }, {}});
+    const auto adding = [&](int i, const char* text, std::function<void()> Actions::*action) {
+        m_buttons.push_back({{{Left + static_cast<float>(i) * (third + 6.f), SeedY + 164.f}, {third, 30.f}}, text, [this, action] { (m_actions.*action)(); }, {}});
+    };
+    adding(0, "+ Portion", &Actions::addPortion);
+    adding(1, "+ Salle", &Actions::addRoom);
+    adding(2, "+ Couloir", &Actions::addCorridor);
+    m_buttons.push_back({{{Left + Inner - third, SeedY + 114.f}, {third, 44.f}}, "Carte vierge", [this] { m_actions.blankMap(); }, {}});
     const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 148.f}, {third, 34.f}); };
     m_buttons.push_back({inRow(0), "Noms", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
     m_buttons.push_back({inRow(1), "Recentrer", [this] { m_actions.recenter(); }, {}});
@@ -92,7 +97,7 @@ void Panel::show(const Dungeon& d)
         {"Dimensions", n(d.width()) + " × " + n(d.height()) + " cases"},
         {"Salles", n(d.rooms.size()) + " (" + n(shapes.size()) + (shapes.size() > 1 ? " formes)" : " forme)")},
         {"Couloirs", n(d.corridors.size())},
-        d.portions > 0 ? std::pair<std::string, std::string>{"Portions ajoutées", n(d.portions)}
+        d.additions > 0 ? std::pair<std::string, std::string>{"Ajouts à la main", n(d.additions)}
                        : std::pair<std::string, std::string>{"Étroits · moyens · larges", n(widths[1]) + " · " + n(widths[2]) + " · " + n(widths[3])},
         {"Portes", n(d.doors.size())},
         {"Trésors", n(treasures)},
@@ -119,7 +124,7 @@ void Panel::drawContent(sf::RenderTarget& target, float height) const
     if (height > 890.f) {
         drawOrnament(target, cx, height - 72.f, Inner / 2.f, theme::Bronze);
         drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 62.f}, theme::Muted, Align::Center);
-        drawText(target, m_fonts.regular, utf8("N : nouveau · P : portion · Ctrl+Z : annuler"), 15, {cx, height - 42.f}, theme::Muted, Align::Center);
+        drawText(target, m_fonts.regular, utf8("N : nouveau · P, S, C : ajouter · Ctrl+Z : annuler"), 15, {cx, height - 42.f}, theme::Muted, Align::Center);
     }
 }
 

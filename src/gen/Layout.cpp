@@ -19,10 +19,6 @@
 
 namespace dg {
 
-namespace {
-
-constexpr int Border = 3; // rock kept around the map
-
 void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
 {
     Room room;
@@ -57,6 +53,10 @@ void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
     room.cells = std::move(cells);
     d.rooms.push_back(std::move(room));
 }
+
+namespace {
+
+constexpr int Border = 3; // rock kept around the map
 
 // Whether a room fits in the given box, with `margin` cells of rock around.
 bool isFree(const Dungeon& d, const Rect& box, int margin)

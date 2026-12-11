@@ -3,6 +3,7 @@
 #include "gen/Steps.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
@@ -11,6 +12,19 @@ namespace dg {
 namespace {
 
 constexpr int Border = 5; // rock around the floors, where corridors may run later on
+
+// Corridors may open the walls where torches and banners hang.
+void removeHanging(Dungeon& d)
+{
+    for (const Prop& p : d.props)
+        if (p.kind == PropKind::Torch && d.isFloor(static_cast<int>(p.x), static_cast<int>(p.y)))
+            std::erase_if(d.lights, [&](const Light& l) { return l.kind == LightKind::Flame && std::abs(l.x - p.x) < 0.1f && std::abs(l.y - p.y) < 0.2f; });
+    std::erase_if(d.props, [&](const Prop& p) {
+        return (p.kind == PropKind::Torch || p.kind == PropKind::Banner) && d.isFloor(static_cast<int>(p.x), static_cast<int>(p.y));
+    });
+}
+
+} // namespace
 
 Dungeon cropped(const Dungeon& plan)
 {
@@ -26,8 +40,6 @@ Dungeon cropped(const Dungeon& plan)
     insertPart(out, plan, {Border - x0, Border - y0});
     return out;
 }
-
-} // namespace
 
 Dungeon generatePortion(const PortionRequest& request)
 {
@@ -83,14 +95,17 @@ Dungeon blankDungeon(DungeonSize size)
     return d;
 }
 
-bool fits(const Map& map, const Map& portion, Point at)
+bool fits(const Map& map, const Map& portion, Point at, bool mayTouch)
 {
+    const auto clash = [&](Cell cell, Cell other, bool same) {
+        return other != Cell::Rock && (same || !mayTouch || (cell == Cell::Room && other == Cell::Room));
+    };
     for (int y = 0; y < portion.height(); ++y)
         for (int x = 0; x < portion.width(); ++x)
             if (portion.isFloor(x, y))
                 for (int dy = -1; dy <= 1; ++dy)
                     for (int dx = -1; dx <= 1; ++dx)
-                        if (map.isFloor(at.x + x + dx, at.y + y + dy))
+                        if (clash(portion.at(x, y), map.at(at.x + x + dx, at.y + y + dy), dx == 0 && dy == 0))
                             return false;
     return true;
 }
@@ -110,15 +125,16 @@ Dungeon placePortion(const Dungeon& map, const Dungeon& portion, Point at)
     out.author = map.author;
     out.origin = map.origin;
     // The seed alone does not rebuild this map any more.
-    if (map.portions == 0 && !map.seed.text.empty()) {
+    if (map.additions == 0 && !map.seed.text.empty()) {
         out.origin.code += '*';
         out.origin.algorithm += "+manual";
     }
-    out.name = map.rooms.empty() ? portion.name : map.name;
-    out.portions = map.portions + 1;
+    out.name = map.rooms.empty() && map.additions == 0 ? portion.name : map.name;
+    out.additions = map.additions + 1;
     out.resize(bounds.w, bounds.h);
     insertPart(out, map, {-bounds.x, -bounds.y}); // first, so that it keeps its ids
     insertPart(out, portion, {at.x - bounds.x, at.y - bounds.y});
+    removeHanging(out);
     return out;
 }
 

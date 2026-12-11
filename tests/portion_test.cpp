@@ -1,12 +1,14 @@
 // Checks the portions set by hand on a map.
 #include "dg/algo/Path.hpp"
 #include "dg/map/MapFile.hpp"
+#include "gen/Element.hpp"
 #include "gen/Generator.hpp"
 #include "gen/Portion.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 
 using namespace dg;
 
@@ -56,7 +58,7 @@ void sound(const Dungeon& d, const std::string& about)
     }
     for (std::size_t i = 0; i < d.corridors.size(); ++i) {
         const Corridor& c = d.corridors[i];
-        check(c.id == static_cast<int>(i) && d.findRoom(c.from) && d.findRoom(c.to), about, "corridors must link rooms");
+        check(c.id == static_cast<int>(i) && (c.from < 0 || d.findRoom(c.from)) && (c.to < 0 || d.findRoom(c.to)), about, "corridors must link rooms");
         check(std::all_of(c.path.begin(), c.path.end(), [&](Point p) { return d.isFloor(p.x, p.y); }), about, "corridors must be floors");
     }
     for (std::size_t i = 0; i < d.doors.size(); ++i)
@@ -133,8 +135,89 @@ void placing()
     check(!fits(d, portion, {at.x + 1, at.y}), "touch", "as close as possible");
     d = placePortion(d, portion, at);
     d = placePortion(d, portion, {0, d.height()});
-    check(pieces(d) == 3 && count(d, Role::Entrance) == 1 && count(d, Role::Boss) == 1 && d.portions == 3, "blank", "three portions");
+    check(pieces(d) == 3 && count(d, Role::Entrance) == 1 && count(d, Role::Boss) == 1 && d.additions == 3, "blank", "three portions");
     sound(d, "blank");
+}
+
+void rooms()
+{
+    for (int r = 0; r < RoleCount; ++r)
+        for (int s = 0; s < ShapeCount; ++s)
+            for (const auto& [w, h] : {std::pair{3, 3}, {3, 12}, {5, 5}, {6, 9}, {7, 7}, {9, 7}, {17, 8}, {40, 40}}) {
+                const auto shape = static_cast<Shape>(s);
+                RoomRequest request{static_cast<Role>(r), shape, w, h, 0, false, "R"};
+                const Dungeon d = generateRoom(request);
+                const std::string about = std::string(id(request.role)) + ' ' + id(shape) + ' ' + std::to_string(w) + 'x' + std::to_string(h);
+                check(d.rooms.size() == 1 && d.corridors.empty() && d.doors.empty() && pieces(d) == 1, about, "there must be a single room");
+                sound(d, about);
+                const Room& room = d.rooms.front();
+                check(room.role == request.role && (room.shape == shape || std::min(w, h) < 9), about, "wrong kind of room");
+                check(room.bounds.w <= w && room.bounds.h <= h, about, "the room must not be larger than wanted");
+                if (shape == Shape::Rectangle || shape == Shape::Octagon || shape == Shape::Corner || shape == Shape::Tee || shape == Shape::Cross)
+                    check(room.bounds.w == w && room.bounds.h == h, about, "wrong size");
+                // Turned, it is still the same.
+                request.turns = 1;
+                const Dungeon side = generateRoom(request);
+                check(side.rooms.front().bounds.w == room.bounds.h && side.rooms.front().bounds.h == room.bounds.w && floors(side) == floors(d), about, "wrong quarter turn");
+                request.turns = 2;
+                request.mirrored = true;
+                const Dungeon flipped = generateRoom(request);
+                bool same = flipped.width() == d.width() && flipped.height() == d.height();
+                for (int y = 0; y < d.height() && same; ++y)
+                    for (int x = 0; x < d.width(); ++x)
+                        same = same && d.isFloor(x, y) == flipped.isFloor(x, d.height() - 1 - y); // left-right, then upside down
+                check(same, about, "wrong mirror");
+            }
+}
+
+void corridors()
+{
+    for (int k = 0; k < CorridorKindCount; ++k)
+        for (int s = 0; s < CorridorShapeCount; ++s)
+            for (const int length : {1, 2, 5, 12, 80})
+                for (int width = 1; width <= MostCorridorWidth; ++width)
+                    for (int turns = 0; turns < 4; ++turns) {
+                        const CorridorRequest request{static_cast<CorridorKind>(k), static_cast<CorridorShape>(s), length, width, turns, turns == 3, "C"};
+                        const Dungeon d = generateCorridor(request);
+                        const std::string about = std::string(label(request.shape)) + ' ' + std::to_string(length) + 'x' + std::to_string(width) + " turns " + std::to_string(turns);
+                        const bool two = request.shape == CorridorShape::Tee || request.shape == CorridorShape::Cross;
+                        check(d.rooms.empty() && d.corridors.size() == (two ? 2 : 1) && pieces(d) == 1, about, "there must be a single corridor");
+                        for (const Corridor& c : d.corridors)
+                            check(c.from < 0 && c.to < 0 && c.width == width, about, "a corridor must lead nowhere");
+                        sound(d, about);
+                        if (request.shape == CorridorShape::Straight)
+                            check(floors(d) == std::max(length, width) * width && (turns % 2 == 0 ? d.height() : d.width()) == width + 10, about, "wrong size");
+                        for (int y = 0; y < d.height(); ++y)
+                            for (int x = 0; x < d.width(); ++x)
+                                check(!d.isFloor(x, y) || d.smoothness[{x, y}] == k, about, "wrong kind");
+                    }
+}
+
+// A room, then corridors against it, and another room at their end.
+void joining()
+{
+    const Dungeon room = generateRoom({Role::Hall, Shape::Rectangle, 9, 7, 0, false, "R"});
+    const Dungeon corridor = generateCorridor({CorridorKind::Built, CorridorShape::Straight, 6, 2, 0, false, "C"});
+    Dungeon d = placePortion(blankDungeon(DungeonSize::Small), corridor, {0, 20});
+    check(d.rooms.empty() && d.corridors.size() == 1 && pieces(d) == 1, "alone", "a corridor may be alone");
+    sound(d, "alone");
+
+    d = placePortion(blankDungeon(DungeonSize::Small), room, {10, 10}); // floors from (15, 15) to (23, 21)
+    check(!fits(d, room, {19, 10}, true) && fits(d, room, {20, 10}, true), "rooms", "two rooms need a wall between them");
+    check(!fits(d, corridor, {18, 12}, true) && fits(d, corridor, {19, 12}, true) && !fits(d, corridor, {19, 12}), "touch", "a corridor may touch a room");
+    d = placePortion(d, corridor, {19, 12}); // floors from (24, 17)
+    check(pieces(d) == 1 && d.corridors.back().from == -1, "touch", "what touches is joined by the designer alone");
+    sound(d, "touch");
+    d = placePortion(d, room, {25, 10});
+    check(pieces(d) == 1 && d.rooms.size() == 2, "touch", "a corridor opens onto both rooms");
+    // Up against the wall where the torches hang.
+    const Dungeon up = generateCorridor({CorridorKind::Built, CorridorShape::Straight, 6, 5, 1, false, "U"});
+    d = placePortion(d, up, {12, 4}); // floors down to (21, 14)
+    check(pieces(d) == 1, "torches", "the corridor must touch the room");
+    for (const Prop& p : d.props)
+        check((p.kind != PropKind::Torch && p.kind != PropKind::Banner) || !d.isFloor(static_cast<int>(p.x), static_cast<int>(p.y)), "torches", "nothing may hang over a floor");
+    sound(d, "torches");
+    check(d.additions == 4, "torches", "four additions");
 }
 
 } // namespace
@@ -143,6 +226,9 @@ int main()
 {
     portions();
     placing();
+    rooms();
+    corridors();
+    joining();
     std::cout << (failures ? "FAILED\n" : "OK\n");
     return failures ? 1 : 0;
 }

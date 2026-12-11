@@ -24,8 +24,9 @@ Dungeon generatePortion(const PortionRequest& request);
 Dungeon blankDungeon(DungeonSize size);
 
 // Whether the portion would neither overlap nor touch what the map already has,
-// its top left corner being at `at`, even out of the map.
-bool fits(const Map& map, const Map& portion, Point at);
+// its top left corner being at `at`, even out of the map. When it may touch,
+// two rooms still need a wall between them, but a corridor opens onto anything.
+bool fits(const Map& map, const Map& portion, Point at, bool mayTouch = false);
 
 // The map once grown to hold the portion, in its current coordinates.
 Rect extended(const Map& map, const Map& portion, Point at);

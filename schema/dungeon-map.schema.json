@@ -118,8 +118,8 @@
             "required": ["id", "from", "to", "width", "path"],
             "properties": {
               "id": {"$ref": "#/$defs/id"},
-              "from": {"$ref": "#/$defs/id"},
-              "to": {"$ref": "#/$defs/id"},
+              "from": {"description": "Room at this end, null when there is none.", "anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+              "to": {"description": "Room at this end, null when there is none.", "anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
               "width": {"type": "integer", "minimum": 1},
               "path": {"type": "array", "items": {"$ref": "#/$defs/cell"}, "minItems": 1}
             }

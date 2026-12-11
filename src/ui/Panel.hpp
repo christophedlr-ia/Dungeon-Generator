@@ -16,6 +16,8 @@ public:
     struct Actions {
         std::function<void()> newDungeon;
         std::function<void()> addPortion;
+        std::function<void()> addRoom;
+        std::function<void()> addCorridor;
         std::function<void()> blankMap;
         std::function<void(const std::string&)> useSeed;
         std::function<void(Algorithm)> setAlgorithm;

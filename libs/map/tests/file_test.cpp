@@ -41,6 +41,22 @@ void roundTrip()
     CHECK(b.findRoom(7) && b.findRoom(7)->name == "Le trône" && !b.findRoom(0) && b.findDoor(4) && b.findCorridor(2));
 }
 
+// A dead end leads to one room, or to none.
+void deadEnds()
+{
+    Map m = sampleMap();
+    m.corridors[0].to = -1;
+    m.corridors.push_back({-1, -1, 2, {{6, 4}, {7, 4}}, 5});
+    m.rooms[1].degree = 0;
+    const std::string json = toJson(m);
+    const Map b = parseMap(json).map;
+    CHECK(Json::parse(json)["base"]["corridors"][0]["to"].is_null());
+    CHECK(b.corridors[0].from == 3 && b.corridors[0].to == -1 && b.corridors[1].from == -1 && b.corridors[1].to == -1);
+    CHECK(b.rooms[0].degree == 1 && b.rooms[1].degree == 0 && toJson(b) == json);
+    CHECK(rejects([](Json& j) { j["base"]["corridors"][0]["from"] = -1; }));
+    CHECK(rejects([](Json& j) { j["base"]["corridors"][0].erase("to"); }));
+}
+
 void content()
 {
     const Json json = sampleJson();
@@ -99,6 +115,7 @@ void files()
 int main()
 {
     roundTrip();
+    deadEnds();
     content();
     tolerance();
     errors();

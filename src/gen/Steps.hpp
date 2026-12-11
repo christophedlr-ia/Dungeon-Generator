@@ -17,6 +17,11 @@ Author author();
 void drawPlan(Dungeon& d, std::uint64_t hash);
 // Copies a whole plan into a map, moved by `shift`.
 void insertPart(Dungeon& d, const Dungeon& part, Point shift);
+// Only what is around the floors, with some rock.
+Dungeon cropped(const Dungeon& plan);
+
+// Digs a room out of these cells.
+void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape);
 
 // Places the rooms and returns the links which connect all of them.
 std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);

@@ -56,10 +56,14 @@ petites Cavernes.
 
 ### Construire portion par portion
 
-*Ajouter une portion* (ou `P`) ouvre une fenêtre où l'on choisit un algorithme, une taille et,
+*+ Portion* (ou `P`) ouvre une fenêtre où l'on choisit un algorithme, une taille et,
 si l'algorithme s'y prête, un nombre de salles. La portion suit ensuite la souris : un clic
 gauche la place, `Échap` abandonne. La carte s'agrandit au besoin. Rien n'est relié
 automatiquement : une portion garde toujours au moins un mur entre elle et le reste.
+
+*+ Salle* (`S`) et *+ Couloir* (`C`) ajoutent de la même façon une salle ou un couloir sur mesure :
+type, forme, dimensions, orientation. Un couloir peut toucher ce qui existe déjà, et s'ouvre alors
+dessus, ou ne mener nulle part. Deux salles gardent toujours un mur entre elles.
 
 *Carte vierge* part d'une carte sans rien, pour tout construire de cette façon.
 
@@ -97,7 +101,7 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 | Nouveau donjon | bouton ou `N` |
 | Rejouer une graine | la saisir, puis `Entrée` |
 | Zoom, déplacement | molette, glisser |
-| Ajouter une portion | bouton ou `P` |
+| Ajouter une portion, une salle, un couloir | boutons ou `P`, `S`, `C` |
 | Annuler, rétablir | `Ctrl+Z`, `Ctrl+Y` |
 | Exporter en JSON | bouton ou `E` |
 | Recentrer, plein écran | `R`, `F11` |

@@ -4,7 +4,9 @@
 #include "app/Placement.hpp"
 #include "gen/Generator.hpp"
 #include "ui/Panel.hpp"
+#include "ui/CorridorDialog.hpp"
 #include "ui/PortionDialog.hpp"
+#include "ui/RoomDialog.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -34,7 +36,9 @@ private:
     };
 
     Panel m_panel;
-    PortionDialog m_dialog;
+    PortionDialog m_portionDialog;
+    RoomDialog m_roomDialog;
+    CorridorDialog m_corridorDialog;
     Seed m_wanted;                 // latest request
     // The map being made, then what to do once it is there: the latest request.
     std::future<Result> m_job;
@@ -57,8 +61,10 @@ private:
     void requestBlank();
     // The whole map changes, behind the veil.
     void renew(std::function<Dungeon()> make);
-    void choosePortion();
-    void setPortion();
+    enum class Element { Portion, Room, Corridor };
+    void choose(Element element);
+    ElementDialog* openDialog(); // null when there is none
+    void setElement();
     void undo();
     void redo();
     // Makes a map and its picture aside.
