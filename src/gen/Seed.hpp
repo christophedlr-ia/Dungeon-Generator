@@ -23,6 +23,14 @@ constexpr bool isMaze(Algorithm algorithm)
     return algorithm == Algorithm::PrimMaze || algorithm == Algorithm::Backtracking;
 }
 
+// Algorithms which can be told how many rooms to dig. Those of the others come
+// out of a relief or of a puzzle.
+constexpr bool choosesRooms(Algorithm algorithm)
+{
+    return algorithm == Algorithm::Aggregation
+        || (!isNatural(algorithm) && algorithm != Algorithm::Wave && algorithm != Algorithm::DiamondSquare);
+}
+
 enum class DungeonSize { Small, Medium, Large };
 
 // Everything the generator depends on. The textual code ("BM-K7RM2QXD") carries

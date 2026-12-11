@@ -1,13 +1,17 @@
 #pragma once
 
 #include "dg/ui/MapWindow.hpp"
+#include "app/Placement.hpp"
 #include "gen/Generator.hpp"
 #include "ui/Panel.hpp"
+#include "ui/PortionDialog.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace dg {
 
@@ -21,21 +25,47 @@ private:
         Draft draft;
     };
 
+    enum class Change { New, Place, Undo, Redo };
+    // What the map was before or after a change. `shift` is where the corner of
+    // the map before is on the map after; none when these are two other maps.
+    struct Step {
+        Dungeon dungeon;
+        std::optional<Point> shift;
+    };
+
     Panel m_panel;
+    PortionDialog m_dialog;
     Seed m_wanted;                 // latest request
-    bool m_pending = false;        // m_wanted is not being worked on yet
+    // The map being made, then what to do once it is there: the latest request.
     std::future<Result> m_job;
+    Change m_change = Change::New;
+    std::optional<Point> m_shift;
+    std::function<void()> m_next;
+    bool m_nextIsNew = false;
+    std::optional<Placement> m_placement;
+    std::vector<Step> m_past, m_future;
     std::optional<Dungeon> m_dungeon;
     bool m_names = false;
 
     bool handle(const sf::Event& event) override;
     void update(float dt) override;
     void drawOverMap(sf::RenderTarget& target) override;
-    void drawPanel(sf::RenderTarget& target, float height) override { m_panel.draw(target, height); }
+    void drawPanel(sf::RenderTarget& target, float height) override;
 
     void request(const Seed& seed);
     void requestRandom();
+    void requestBlank();
+    // The whole map changes, behind the veil.
+    void renew(std::function<Dungeon()> make);
+    void choosePortion();
+    void setPortion();
+    void undo();
+    void redo();
+    // Makes a map and its picture aside.
+    void start(Change change, std::optional<Point> shift, std::function<Dungeon()> make);
+    void finish(Result result);
     void exportMap();
+    void drawPlacement(sf::RenderTarget& target);
     void drawLabels(sf::RenderTarget& target);
     void drawRoomTooltip(sf::RenderTarget& target);
 };

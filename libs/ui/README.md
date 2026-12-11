@@ -8,6 +8,8 @@ qui s'appuie sur [`dungeon-render`](../render).
 | `dg/ui/MapWindow.hpp` | fenêtre qui affiche une carte : zoom, déplacement, plein écran, messages |
 | `dg/ui/Camera.hpp` | partie de la carte visible à l'écran |
 | `dg/ui/SidePanel.hpp` | menu de gauche : boutons et champs de saisie |
+| `dg/ui/Dialog.hpp` | boîte de dialogue, au milieu de la fenêtre |
+| `dg/ui/Form.hpp` | boutons et champs, base du menu et des boîtes de dialogue |
 | `dg/ui/Widgets.hpp` | bouton, titre de section, infobulle |
 | `dg/ui/TextField.hpp` | saisie d'une ligne de texte, accents compris |
 | `dg/ui/Theme.hpp` | polices, couleurs, cadres |

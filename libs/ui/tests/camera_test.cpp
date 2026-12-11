@@ -52,6 +52,15 @@ int main()
     c.recenter();
     CHECK(near(c.view().getCenter(), {800.f, 300.f}) && std::abs(c.zoom() - 0.5f) < 1e-5f);
 
+    // The map grows to the left, and gets half as many pixels per cell.
+    c.changeMap({1000.f, 400.f}, 0.5f, {200.f, 100.f});
+    CHECK(near(c.view().getCenter(), {500.f, 200.f}) && std::abs(c.zoom() - 0.8f) < 1e-5f); // still whole
+    c.setMap({1600.f, 600.f});
+    c.zoomAt(mouse, 1.5f);
+    const sf::Vector2f spot = c.toMap({450.f, 250.f});
+    c.changeMap({1000.f, 400.f}, 0.5f, {200.f, 100.f});
+    CHECK(near(c.toScreen(spot * 0.5f + sf::Vector2f{200.f, 100.f}), {450.f, 250.f}));
+
     // A tiny map, shown larger than the usual limit.
     c.setMap({100.f, 100.f});
     c.zoomAt(mouse, 2.f);

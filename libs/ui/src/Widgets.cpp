@@ -9,10 +9,11 @@ namespace dg {
 
 void drawButton(sf::RenderTarget& target, const Fonts& fonts, const Button& b, sf::Vector2f mouse)
 {
-    const bool hover = b.rect.contains(mouse), active = b.active && b.active();
+    const bool enabled = !b.enabled || b.enabled();
+    const bool hover = enabled && b.rect.contains(mouse), active = enabled && b.active && b.active();
     const sf::Vector2f p = b.rect.position, s = b.rect.size;
     sf::Color top(46, 38, 40), bottom(24, 19, 22);
-    if (b.primary)
+    if (b.primary && enabled)
         top = sf::Color(128, 26, 28), bottom = sf::Color(62, 10, 14);
     else if (active)
         top = sf::Color(96, 66, 32), bottom = sf::Color(52, 34, 18);
@@ -30,7 +31,7 @@ void drawButton(sf::RenderTarget& target, const Fonts& fonts, const Button& b, s
     while (size > 10 && sf::Text(font, utf8(b.text), size).getLocalBounds().size.x > room - 4.f)
         --size;
     drawText(target, font, utf8(b.text), size, {p.x + room / 2.f, p.y + (s.y - static_cast<float>(size) * 1.32f) / 2.f},
-        active || b.primary || hover ? sf::Color(244, 220, 170) : theme::Text, Align::Center);
+        !enabled ? sf::Color(105, 96, 86) : active || b.primary || hover ? sf::Color(244, 220, 170) : theme::Text, Align::Center);
     if (!b.badge.empty()) {
         sf::RectangleShape rule({1.f, s.y - 10.f});
         rule.setPosition({p.x + room, p.y + 5.f});

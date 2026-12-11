@@ -50,8 +50,8 @@
             "text": {"type": "string"}
           }
         },
-        "entrance": {"$ref": "#/$defs/place"},
-        "boss": {"$ref": "#/$defs/place"},
+        "entrance": {"description": "Null when there is none.", "anyOf": [{"$ref": "#/$defs/place"}, {"type": "null"}]},
+        "boss": {"description": "Null when there is none.", "anyOf": [{"$ref": "#/$defs/place"}, {"type": "null"}]},
         "grid": {
           "type": "object",
           "required": ["width", "height", "legend", "tiles", "rooms"],

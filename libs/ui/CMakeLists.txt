@@ -11,7 +11,7 @@ if(NOT TARGET dg::scene)
 endif()
 
 # --- Library ------------------------------------------------------------------
-add_library(dungeon-ui STATIC src/Camera.cpp src/Document.cpp src/MapWindow.cpp src/SidePanel.cpp src/TextField.cpp src/Theme.cpp
+add_library(dungeon-ui STATIC src/Camera.cpp src/Dialog.cpp src/Document.cpp src/Form.cpp src/MapWindow.cpp src/SidePanel.cpp src/TextField.cpp src/Theme.cpp
     src/Widgets.cpp)
 add_library(dg::ui ALIAS dungeon-ui)
 target_include_directories(dungeon-ui PUBLIC ${PROJECT_SOURCE_DIR}/include)

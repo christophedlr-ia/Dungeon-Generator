@@ -42,6 +42,9 @@ protected:
     const Camera& camera() const { return m_camera; }
     // Replaces the map.
     void show(const Draft& draft);
+    // The same map, which has grown or shrunk: the view stays where it is.
+    // `shift` is where its former corner is now, in cells.
+    void show(const Draft& draft, sf::Vector2f shift);
     void recenter() { m_camera.recenter(); }
     // Hides the map little by little, then shows it again.
     void setBusy(bool busy) { m_busy = busy; }

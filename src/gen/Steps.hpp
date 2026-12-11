@@ -10,6 +10,14 @@
 // Internal generation steps, in call order.
 namespace dg {
 
+// Usual size of a plan.
+Point sizeOf(DungeonSize size);
+Author author();
+// All the rooms and corridors, by the algorithm of the seed.
+void drawPlan(Dungeon& d, std::uint64_t hash);
+// Copies a whole plan into a map, moved by `shift`.
+void insertPart(Dungeon& d, const Dungeon& part, Point shift);
+
 // Places the rooms and returns the links which connect all of them.
 std::vector<Link> layoutPartition(Dungeon& d, Rng& rng);
 std::vector<Link> layoutScatter(Dungeon& d, Rng& rng);

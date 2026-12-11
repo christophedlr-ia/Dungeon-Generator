@@ -13,6 +13,10 @@ public:
     void setArea(const sf::FloatRect& area, sf::Vector2f window);
     // Another map: shows it whole.
     void setMap(sf::Vector2f size);
+    // The same map, after it has grown or shrunk: its former pixels are now
+    // `scale` times as large, and its corner lies at `offset`. What is on screen
+    // stays there, unless the whole map did: it still does.
+    void changeMap(sf::Vector2f size, float scale, sf::Vector2f offset);
 
     void recenter();
     void pan(sf::Vector2f pixels);

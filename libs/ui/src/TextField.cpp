@@ -36,6 +36,8 @@ void TextField::insert(char32_t c)
     // Control characters.
     if (c < U' ' || (c >= 0x7f && c < 0xa0))
         return;
+    if (m_accepts == Accepts::Digits && (c < U'0' || c > U'9'))
+        return;
     if (m_accepts == Accepts::UpperAscii) {
         if (c > U'~')
             return;

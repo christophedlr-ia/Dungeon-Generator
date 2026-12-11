@@ -75,3 +75,8 @@ add_executable(generator-test tests/generator_test.cpp)
 target_link_libraries(generator-test PRIVATE dungeon-gen)
 target_compile_options(generator-test PRIVATE ${DG_WARNINGS})
 add_test(NAME generator COMMAND generator-test)
+
+add_executable(portion-test tests/portion_test.cpp)
+target_link_libraries(portion-test PRIVATE dungeon-gen)
+target_compile_options(portion-test PRIVATE ${DG_WARNINGS})
+add_test(NAME portion COMMAND portion-test)

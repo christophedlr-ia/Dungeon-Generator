@@ -54,6 +54,15 @@ ne fait que resserrer ou agrandir chaque plan, de 20 % au plus.
 Exemple de code : `M+BGCP-K7RM2QXD`, de taille globale moyenne, avec une grande Partition et de
 petites Cavernes.
 
+### Construire portion par portion
+
+*Ajouter une portion* (ou `P`) ouvre une fenêtre où l'on choisit un algorithme, une taille et,
+si l'algorithme s'y prête, un nombre de salles. La portion suit ensuite la souris : un clic
+gauche la place, `Échap` abandonne. La carte s'agrandit au besoin. Rien n'est relié
+automatiquement : une portion garde toujours au moins un mur entre elle et le reste.
+
+*Carte vierge* part d'une carte sans rien, pour tout construire de cette façon.
+
 ## Export JSON
 
 Le bouton *Exporter* (ou `E`) enregistre le donjon affiché dans `~/Dungeon-Generator`, au
@@ -88,6 +97,8 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 | Nouveau donjon | bouton ou `N` |
 | Rejouer une graine | la saisir, puis `Entrée` |
 | Zoom, déplacement | molette, glisser |
+| Ajouter une portion | bouton ou `P` |
+| Annuler, rétablir | `Ctrl+Z`, `Ctrl+Y` |
 | Exporter en JSON | bouton ou `E` |
 | Recentrer, plein écran | `R`, `F11` |
 

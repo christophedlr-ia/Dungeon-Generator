@@ -24,7 +24,7 @@ void MapWindow::createWindow()
         m_window.create(sf::VideoMode::getDesktopMode(), utf8(m_title), sf::Style::Default, sf::State::Fullscreen);
     } else {
         m_window.create(sf::VideoMode({1440, 900}), utf8(m_title));
-        m_window.setMinimumSize(sf::Vector2u{960, 818});
+        m_window.setMinimumSize(sf::Vector2u{960, 832});
     }
     m_window.setFramerateLimit(60);
     resize(m_window.getSize());
@@ -93,6 +93,13 @@ void MapWindow::show(const Draft& draft)
 {
     m_scene.show(draft);
     m_camera.setMap(m_scene.size());
+}
+
+void MapWindow::show(const Draft& draft, sf::Vector2f shift)
+{
+    const float before = m_scene.tile();
+    m_scene.show(draft);
+    m_camera.changeMap(m_scene.size(), m_scene.tile() / before, shift * m_scene.tile());
 }
 
 void MapWindow::notify(const std::string& text)

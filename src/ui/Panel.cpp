@@ -6,7 +6,7 @@
 namespace dg {
 
 namespace {
-constexpr float SeedY = 140.f, AlgorithmY = 318.f, SizeY = 554.f, FactsY = 624.f;
+constexpr float SeedY = 126.f, AlgorithmY = 332.f, SizeY = 568.f, FactsY = 638.f;
 constexpr std::size_t CopyButton = 1, FirstAlgorithm = 4;
 } // namespace
 
@@ -16,15 +16,17 @@ Panel::Panel(const Fonts& fonts, Actions actions)
 {
     const auto submit = [this] { m_actions.useSeed(m_fields[0].input.text()); };
     m_fields.push_back({{{Left, SeedY + 24.f}, {Inner, 38.f}}, TextField(Seed::MaxCodeLength, TextField::Accepts::UpperAscii), submit,
-        [this] { return m_current.code(); }});
+        [this] { return currentCode(); }});
 
     const float half = (Inner - 8.f) / 2.f, third = (Inner - 12.f) / 3.f;
     m_buttons.push_back({{{Left, SeedY + 70.f}, {half, 36.f}}, "Invoquer la graine", submit, {}});
     m_buttons.push_back({{{Left + half + 8.f, SeedY + 70.f}, {half, 36.f}}, "Copier la graine", [this] {
-                             sf::Clipboard::setString(m_current.code());
+                             if (currentCode().empty())
+                                 return;
+                             sf::Clipboard::setString(currentCode());
                              m_copiedUntil = m_time + 1.6f;
                          }, {}});
-    m_buttons.push_back({{{Left, SeedY + 116.f}, {Inner, 50.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
+    m_buttons.push_back({{{Left, SeedY + 114.f}, {Inner, 44.f}}, "Nouveau donjon", [this] { m_actions.newDungeon(); }, {}, true});
     m_buttons.push_back({{{Left + Inner - 84.f, AlgorithmY - 2.f}, {84.f, 24.f}}, "Hybride", [this] { m_actions.toggleHybrid(); }, [this] { return m_wanted.hybrid(); }});
     for (int i = 0; i < AlgorithmCount; ++i) {
         const auto algorithm = static_cast<Algorithm>(i);
@@ -40,7 +42,9 @@ Panel::Panel(const Fonts& fonts, Actions actions)
         m_buttons.push_back({{{x, SizeY + 24.f}, {third, 34.f}}, label(size), [this, size] { m_actions.setSize(size); },
             [this, size] { return m_wanted.size == size; }});
     }
-    const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 150.f}, {third, 34.f}); };
+    m_buttons.push_back({{{Left, SeedY + 164.f}, {half + 24.f, 30.f}}, "Ajouter une portion", [this] { m_actions.addPortion(); }, {}});
+    m_buttons.push_back({{{Left + half + 32.f, SeedY + 164.f}, {half - 24.f, 30.f}}, "Carte vierge", [this] { m_actions.blankMap(); }, {}});
+    const auto inRow = [&](int i) { return sf::FloatRect({Left + static_cast<float>(i) * (third + 6.f), FactsY + 148.f}, {third, 34.f}); };
     m_buttons.push_back({inRow(0), "Noms", [this] { m_actions.toggleNames(); }, [this] { return m_namesShown; }});
     m_buttons.push_back({inRow(1), "Recentrer", [this] { m_actions.recenter(); }, {}});
     m_buttons.push_back({inRow(2), "Exporter", [this] { m_actions.exportMap(); }, {}});
@@ -62,11 +66,17 @@ void Panel::setWanted(const Seed& seed)
     }
 }
 
+// A map which started blank has no seed.
+std::string Panel::currentCode() const
+{
+    return m_current.text.empty() ? std::string() : m_current.code();
+}
+
 void Panel::show(const Dungeon& d)
 {
     m_name = d.name;
     m_current = d.seed;
-    m_fields[0].input.setText(d.seed.code());
+    m_fields[0].input.setText(currentCode());
     m_fields[0].input.blur();
 
     std::set<Shape> shapes;
@@ -82,7 +92,8 @@ void Panel::show(const Dungeon& d)
         {"Dimensions", n(d.width()) + " × " + n(d.height()) + " cases"},
         {"Salles", n(d.rooms.size()) + " (" + n(shapes.size()) + (shapes.size() > 1 ? " formes)" : " forme)")},
         {"Couloirs", n(d.corridors.size())},
-        {"Étroits · moyens · larges", n(widths[1]) + " · " + n(widths[2]) + " · " + n(widths[3])},
+        d.portions > 0 ? std::pair<std::string, std::string>{"Portions ajoutées", n(d.portions)}
+                       : std::pair<std::string, std::string>{"Étroits · moyens · larges", n(widths[1]) + " · " + n(widths[2]) + " · " + n(widths[3])},
         {"Portes", n(d.doors.size())},
         {"Trésors", n(treasures)},
     };
@@ -91,7 +102,7 @@ void Panel::show(const Dungeon& d)
 void Panel::drawContent(sf::RenderTarget& target, float height) const
 {
     const float cx = Width / 2.f;
-    drawText(target, m_fonts.bold, utf8(m_name), 22, {cx, 92.f}, sf::Color(196, 72, 62), Align::Center);
+    drawText(target, m_fonts.bold, utf8(m_name), 22, {cx, 86.f}, sf::Color(196, 72, 62), Align::Center);
 
     const auto heading = [&](const char* text, float y) { drawHeading(target, m_fonts, text, {Left, y}, Width - Left); };
     heading("Graine", SeedY);
@@ -106,9 +117,9 @@ void Panel::drawContent(sf::RenderTarget& target, float height) const
         y += 20.f;
     }
     if (height > 890.f) {
-        drawOrnament(target, cx, height - 78.f, Inner / 2.f, theme::Bronze);
-        drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 66.f}, theme::Muted, Align::Center);
-        drawText(target, m_fonts.regular, utf8("N : nouveau · E : exporter · F11 : plein écran"), 15, {cx, height - 44.f}, theme::Muted, Align::Center);
+        drawOrnament(target, cx, height - 72.f, Inner / 2.f, theme::Bronze);
+        drawText(target, m_fonts.regular, utf8("Molette : zoom · Glisser : déplacer"), 15, {cx, height - 62.f}, theme::Muted, Align::Center);
+        drawText(target, m_fonts.regular, utf8("N : nouveau · P : portion · Ctrl+Z : annuler"), 15, {cx, height - 42.f}, theme::Muted, Align::Center);
     }
 }
 

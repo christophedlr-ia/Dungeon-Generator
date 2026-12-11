@@ -22,6 +22,19 @@ void Camera::setMap(sf::Vector2f size)
     recenter();
 }
 
+void Camera::changeMap(sf::Vector2f size, float scale, sf::Vector2f offset)
+{
+    const bool fitted = std::abs(m_zoom - fitZoom()) < 0.001f;
+    m_map = size;
+    if (fitted) {
+        recenter();
+        return;
+    }
+    m_center = m_center * scale + offset;
+    m_zoom /= scale;
+    update();
+}
+
 void Camera::recenter()
 {
     m_center = m_map / 2.f;

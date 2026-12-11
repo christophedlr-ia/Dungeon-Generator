@@ -85,16 +85,15 @@ void fit(std::vector<Piece>& pieces, Rng& rng)
     }
 }
 
-// Copies a part into the map, whose cell `to` gets the first of its floors.
-void copy(Dungeon& d, const Piece& piece, Point to)
+} // namespace
+
+void insertPart(Dungeon& d, const Dungeon& part, Point shift)
 {
-    const Dungeon& part = *piece.part;
-    const Point shift{to.x - piece.floors.x, to.y - piece.floors.y};
     const int firstRoom = static_cast<int>(d.rooms.size());
     const auto moved = [&](Point p) { return Point{p.x + shift.x, p.y + shift.y}; };
 
-    for (int y = piece.floors.y; y < piece.floors.y + piece.floors.h; ++y)
-        for (int x = piece.floors.x; x < piece.floors.x + piece.floors.w; ++x) {
+    for (int y = 0; y < part.height(); ++y)
+        for (int x = 0; x < part.width(); ++x) {
             // The boxes may overlap: only the floors are its own.
             if (!part.isFloor(x, y))
                 continue;
@@ -114,14 +113,27 @@ void copy(Dungeon& d, const Piece& piece, Point to)
         d.rooms.push_back(std::move(room));
     }
     for (Corridor corridor : part.corridors) {
+        corridor.id = static_cast<int>(d.corridors.size());
         corridor.from += firstRoom, corridor.to += firstRoom;
         for (Point& p : corridor.path)
             p = moved(p);
         d.corridors.push_back(std::move(corridor));
     }
+    for (Door door : part.doors) {
+        door.id = static_cast<int>(d.doors.size());
+        door.pos = moved(door.pos);
+        d.doors.push_back(door);
+    }
+    const auto dx = static_cast<float>(shift.x), dy = static_cast<float>(shift.y);
+    for (Prop prop : part.props) {
+        prop.x += dx, prop.y += dy;
+        d.props.push_back(prop);
+    }
+    for (Light light : part.lights) {
+        light.x += dx, light.y += dy;
+        d.lights.push_back(light);
+    }
 }
-
-} // namespace
 
 std::vector<int> assembleParts(Dungeon& d, const std::vector<Dungeon>& parts, Rng& rng)
 {
@@ -139,7 +151,7 @@ std::vector<int> assembleParts(Dungeon& d, const std::vector<Dungeon>& parts, Rn
 
     std::vector<int> partOf;
     for (const Piece& piece : pieces) {
-        copy(d, piece, {piece.place.x * Block - x0 + Border, piece.place.y * Block - y0 + Border});
+        insertPart(d, *piece.part, {piece.place.x * Block - x0 + Border - piece.floors.x, piece.place.y * Block - y0 + Border - piece.floors.y});
         partOf.resize(d.rooms.size(), static_cast<int>(piece.part - parts.data()));
     }
     return partOf;

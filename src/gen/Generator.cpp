@@ -7,15 +7,17 @@
 
 namespace dg {
 
-namespace {
-
-constexpr Point sizeOf(DungeonSize size)
+Point sizeOf(DungeonSize size)
 {
     constexpr Point sizes[] = {{60, 42}, {92, 64}, {132, 92}};
     return sizes[static_cast<int>(size)];
 }
 
-// Rooms and corridors, by the algorithm of the seed.
+Author author()
+{
+    return {"Dungeon-Generator", DG_VERSION};
+}
+
 void drawPlan(Dungeon& d, std::uint64_t hash)
 {
     Rng layout(hash, "layout"), loops(hash, "loops"), corridors(hash, "corridors");
@@ -42,6 +44,8 @@ void drawPlan(Dungeon& d, std::uint64_t hash)
     if (isMaze(d.seed.algorithm) || d.seed.algorithm == Algorithm::Simplex)
         joinMaze(d);
 }
+
+namespace {
 
 // How much larger or smaller than usual the parts are, in percent: the global
 // size pulls on them, without ever forcing them in.
@@ -99,7 +103,7 @@ Dungeon generate(const Seed& seed)
 
     Dungeon d;
     d.seed = seed;
-    d.author = {"Dungeon-Generator", DG_VERSION};
+    d.author = author();
     d.origin = {seed.code(), algorithmIds(seed), id(seed.size), seed.text};
 
     std::vector<bool> themed;

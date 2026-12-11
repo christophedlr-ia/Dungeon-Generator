@@ -15,6 +15,8 @@ class Panel : public SidePanel {
 public:
     struct Actions {
         std::function<void()> newDungeon;
+        std::function<void()> addPortion;
+        std::function<void()> blankMap;
         std::function<void(const std::string&)> useSeed;
         std::function<void(Algorithm)> setAlgorithm;
         std::function<void(DungeonSize)> setSize;
@@ -43,6 +45,7 @@ private:
     Seed m_current, m_wanted;
     std::vector<std::pair<std::string, std::string>> m_facts;
 
+    std::string currentCode() const;
     void drawContent(sf::RenderTarget& target, float height) const override;
 };
 

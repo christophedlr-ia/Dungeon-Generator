@@ -59,5 +59,10 @@ int main()
     for (const char32_t c : std::u32string(U"bm-é7a"))
         seed.insert(c);
     CHECK(seed.text() == "BM-7A");
+
+    TextField number(2, TextField::Accepts::Digits);
+    for (const char32_t c : std::u32string(U"-1a٣25"))
+        number.insert(c);
+    CHECK(number.text() == "12");
     return failures ? 1 : 0;
 }

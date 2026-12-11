@@ -12,6 +12,7 @@ public:
     enum class Accepts {
         Anything,
         UpperAscii, // lower case letters are turned into upper case
+        Digits,
     };
 
     explicit TextField(std::size_t maxLength, Accepts accepts = Accepts::Anything) : m_max(maxLength), m_accepts(accepts) {}

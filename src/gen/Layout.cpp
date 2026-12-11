@@ -137,24 +137,32 @@ Mask freeRock(const Dungeon& d)
 }
 
 // Splits the area, digs rooms in the leaves and links both halves on the way
-// back up. Returns the rooms found below this node.
-std::vector<int> partition(Dungeon& d, const Rect& area, std::vector<Link>& links, Rng& rng)
+// back up. Returns the rooms found below this node, `wanted` of them if possible
+// when it is not 0.
+std::vector<int> partition(Dungeon& d, const Rect& area, int wanted, std::vector<Link>& links, Rng& rng)
 {
     constexpr int MinLeaf = 11;
     const bool small = area.w <= 22 && area.h <= 20;
 
-    if (!canSplit(area, MinLeaf) || (small && rng.chance(45))) {
-        const int maxW = area.w - 3, maxH = area.h - 3;
+    if (!canSplit(area, MinLeaf) || (wanted > 0 ? wanted == 1 : small && rng.chance(45))) {
+        // Few rooms leave large areas, which a single one must not fill.
+        const int maxW = wanted > 0 ? std::min(area.w - 3, 19) : area.w - 3, maxH = wanted > 0 ? std::min(area.h - 3, 17) : area.h - 3;
         const int w = rng.range(std::max(5, maxW * 55 / 100), maxW), h = rng.range(std::max(5, maxH * 55 / 100), maxH);
-        const Rect box{area.x + rng.range(0, maxW - w), area.y + rng.range(0, maxH - h), w, h};
-        if (rng.chance(7) || !tryRoom(d, box, 2, rng))
+        const int spareW = area.w - 3, spareH = area.h - 3;
+        const Rect box{area.x + rng.range(0, spareW - w), area.y + rng.range(0, spareH - h), w, h};
+        if ((wanted == 0 && rng.chance(7)) || !tryRoom(d, box, 2, rng))
             return {};
         return {static_cast<int>(d.rooms.size()) - 1};
     }
 
     const auto [first, second] = split(area, MinLeaf, rng);
-    std::vector<int> a = partition(d, first, links, rng);
-    const std::vector<int> b = partition(d, second, links, rng);
+    int wantedA = 0, wantedB = 0;
+    if (wanted > 0) {
+        wantedA = std::clamp(wanted * first.w * first.h / (area.w * area.h), 1, wanted - 1);
+        wantedB = wanted - wantedA;
+    }
+    std::vector<int> a = partition(d, first, wantedA, links, rng);
+    const std::vector<int> b = partition(d, second, wantedB, links, rng);
 
     Link closest;
     int best = std::numeric_limits<int>::max();
@@ -176,7 +184,7 @@ std::vector<Link> layoutPartition(Dungeon& d, Rng& rng)
 {
     std::vector<Link> links;
     // The +3 compensates for the rock each leaf keeps on its right and bottom.
-    partition(d, {Border, Border, d.width() - 2 * Border + 3, d.height() - 2 * Border + 3}, links, rng);
+    partition(d, {Border, Border, d.width() - 2 * Border + 3, d.height() - 2 * Border + 3}, d.wantedRooms, links, rng);
     return links;
 }
 
@@ -186,7 +194,9 @@ std::vector<Link> layoutScatter(Dungeon& d, Rng& rng)
     const int area = d.width() * d.height();
     for (int i = area / 60; i > 0; --i)
         tryRoom(d, randomBox(d, 11, 17, rng), 3, rng);
-    const std::size_t limit = d.rooms.size() / 2 + 2;
+    std::size_t limit = d.rooms.size() / 2 + 2;
+    if (d.wantedRooms > 0)
+        limit = std::min(limit, static_cast<std::size_t>(d.wantedRooms + 2) / 3);
     while (d.rooms.size() > limit) { // keep only some of them
         for (const Point p : d.rooms.back().cells) {
             const auto i = d.index(p.x, p.y);
@@ -196,7 +206,7 @@ std::vector<Link> layoutScatter(Dungeon& d, Rng& rng)
         }
         d.rooms.pop_back();
     }
-    for (int i = area / 20; i > 0; --i) {
+    for (int i = area / 20; i > 0 && (d.wantedRooms == 0 || static_cast<int>(d.rooms.size()) < d.wantedRooms); --i) {
         const int margin = rng.range(2, 4);
         tryRoom(d, randomBox(d, 5, 11, rng), margin, rng);
     }
@@ -227,13 +237,21 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
 std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
 {
     const Rect area{Border, Border, d.width() - 2 * Border, d.height() - 2 * Border};
-    std::vector<Point> sites(static_cast<std::size_t>(area.w * area.h / 130));
+    const int usual = area.w * area.h / 130;
+    std::vector<Point> sites(static_cast<std::size_t>(std::clamp(d.wantedRooms * 5 / 4, usual, usual * 2)));
     for (Point& s : sites)
         s = {rng.range(area.x, area.x + area.w - 1), rng.range(area.y, area.y + area.h - 1)};
 
     // One relaxation: evens out the regions, yet leaves them irregular.
     sites = relaxed(sites, voronoi(d.width(), d.height(), area, sites));
     const Grid<int> owner = voronoi(d.width(), d.height(), area, sites);
+
+    // Those kept when only some of them are wanted: around a same place.
+    struct Region {
+        int site;
+        std::vector<Point> cells;
+    };
+    std::vector<Region> regions;
 
     // Each region becomes a room once its sides are pushed back into walls.
     for (int site = 0; site < static_cast<int>(sites.size()); ++site) {
@@ -254,20 +272,28 @@ std::vector<Link> layoutVoronoi(Dungeon& d, Rng& rng)
                 mask.set(x, y, inner);
             }
         // Empty regions, mostly on the rim, break up the outline of the map.
-        if (rng.chance(edge ? 20 : 6))
+        if (d.wantedRooms == 0 && rng.chance(edge ? 20 : 6))
             continue;
         auto parts = components(mask);
         const auto largest = std::max_element(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.size() < b.size(); });
         if (largest != parts.end() && largest->size() >= 20)
-            addRoom(d, std::move(*largest), Shape::Polygon);
+            regions.push_back({site, std::move(*largest)});
     }
+    if (d.wantedRooms > 0) {
+        const Point heart = rng.pick(sites);
+        const auto distance = [&](const Region& r) { return distance2(sites[static_cast<std::size_t>(r.site)], heart); };
+        std::stable_sort(regions.begin(), regions.end(), [&](const Region& a, const Region& b) { return distance(a) < distance(b); });
+        regions.resize(std::min(regions.size(), static_cast<std::size_t>(d.wantedRooms)));
+    }
+    for (Region& region : regions)
+        addRoom(d, std::move(region.cells), Shape::Polygon);
     return linkRooms(d);
 }
 
 void layoutRandomWalk(Dungeon& d, Rng& rng)
 {
     const int area = d.width() * d.height();
-    const int wanted = area / 260;
+    const int wanted = d.wantedRooms > 0 ? d.wantedRooms : area / 260;
     constexpr int Margin = Border + 2;
     const auto inMap = [&](Point p) { return p.x >= Margin && p.y >= Margin && p.x < d.width() - Margin && p.y < d.height() - Margin; };
     const auto clear = [&](Point p, int radius) {
@@ -341,7 +367,7 @@ void layoutRandomWalk(Dungeon& d, Rng& rng)
 std::vector<Link> layoutMaze(Dungeon& d, Rng& rng)
 {
     const int usual = d.width() * d.height() / 330;
-    const int wanted = usual + rng.range(-usual / 4, usual / 4);
+    const int wanted = d.wantedRooms > 0 ? d.wantedRooms : usual + rng.range(-usual / 4, usual / 4);
     for (int tries = 0; tries < 1000 && static_cast<int>(d.rooms.size()) < wanted; ++tries)
         tryRoom(d, randomBox(d, 5, 10, rng), 5, rng);
 
@@ -577,7 +603,7 @@ std::vector<Link> layoutWave(Dungeon& d, Rng& rng)
 void layoutLSystem(Dungeon& d, Rng& rng)
 {
     const int usual = d.width() * d.height() / 250;
-    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
+    const auto wanted = static_cast<std::size_t>(d.wantedRooms > 0 ? d.wantedRooms : usual + rng.range(-usual / 5, usual / 5));
 
     // A: bud, F: forward, R: room, + and -: turn, []: branch. A bud becomes one
     // of the rules of its species, all equally likely.
@@ -730,7 +756,7 @@ void layoutAggregation(Dungeon& d, Rng& rng)
     for (std::size_t n = 0; n < once; ++n)
         order.push_back(order[n]);
     const int usual = d.width() * d.height() / 220;
-    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
+    const auto wanted = static_cast<std::size_t>(d.wantedRooms > 0 ? d.wantedRooms : usual + rng.range(-usual / 5, usual / 5));
     for (std::size_t n = 0; n < order.size() && d.rooms.size() < wanted; ++n) {
         const int i = order[n];
         const bool small = n >= once;
@@ -872,6 +898,9 @@ std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
         return -1;
     };
 
+    const int usual = d.width() * d.height() / 230;
+    const auto wanted = static_cast<std::size_t>(d.wantedRooms > 0 ? d.wantedRooms : usual + rng.range(-usual / 5, usual / 5));
+
     // Reads a sentence: the main path first, then the branches.
     const auto build = [&](const std::string& text, int root) {
         struct Node {
@@ -898,13 +927,13 @@ std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
             Node& node = nodes[i];
             const int parent = node.parent < 0 ? root : nodes[static_cast<std::size_t>(node.parent)].room;
             const Word& word = *std::find_if(words.begin(), words.end(), [&](const Word& w) { return w.symbol == node.symbol; });
-            const int room = place(word, parent);
+            // A limited dungeon keeps a room for the throne.
+            const bool throne = std::any_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Boss; });
+            const bool full = d.wantedRooms > 0 && word.role != Role::Boss && d.rooms.size() + (throne ? 0 : 1) >= wanted;
+            const int room = full ? -1 : place(word, parent);
             node.room = room < 0 ? parent : room; // a room without space is left out
         }
     };
-
-    const int usual = d.width() * d.height() / 230;
-    const auto wanted = static_cast<std::size_t>(usual + rng.range(-usual / 5, usual / 5));
 
     // The entrance lies along one side of the map.
     const Word& entrance = words.front();
@@ -931,7 +960,8 @@ std::vector<Link> layoutGrammar(Dungeon& d, Rng& rng)
     }
     if (std::none_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Treasure; })) {
         const Word& treasure = *std::find_if(words.begin(), words.end(), [](const Word& word) { return word.role == Role::Treasure; });
-        for (int tries = 0; tries < 10 && place(treasure, rng.range(0, static_cast<int>(d.rooms.size()) - 1)) < 0; ++tries) {}
+        const bool full = d.wantedRooms > 0 && d.rooms.size() >= wanted;
+        for (int tries = 0; tries < 10 && !full && place(treasure, rng.range(0, static_cast<int>(d.rooms.size()) - 1)) < 0; ++tries) {}
     }
     if (std::none_of(d.rooms.begin(), d.rooms.end(), [](const Room& r) { return r.role == Role::Treasure; }))
         for (auto room = d.rooms.rbegin(); room != d.rooms.rend(); ++room)
