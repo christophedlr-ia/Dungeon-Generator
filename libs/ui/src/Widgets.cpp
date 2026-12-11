@@ -1,0 +1,73 @@
+#include "dg/ui/Widgets.hpp"
+
+#include "dg/render/Noise.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace dg {
+
+void drawButton(sf::RenderTarget& target, const Fonts& fonts, const Button& b, sf::Vector2f mouse)
+{
+    const bool hover = b.rect.contains(mouse), active = b.active && b.active();
+    const sf::Vector2f p = b.rect.position, s = b.rect.size;
+    sf::Color top(46, 38, 40), bottom(24, 19, 22);
+    if (b.primary)
+        top = sf::Color(128, 26, 28), bottom = sf::Color(62, 10, 14);
+    else if (active)
+        top = sf::Color(96, 66, 32), bottom = sf::Color(52, 34, 18);
+    if (hover) {
+        top += sf::Color(26, 20, 16, 0);
+        bottom += sf::Color(16, 12, 10, 0);
+    }
+    const sf::Vertex fill[] = {{p, top}, {{p.x + s.x, p.y}, top}, {{p.x, p.y + s.y}, bottom}, {p + s, bottom}};
+    target.draw(fill, 4, sf::PrimitiveType::TriangleStrip);
+    drawFrame(target, b.rect, hover || active ? theme::Gold : theme::Bronze);
+
+    const unsigned size = b.primary ? 28u : 16u;
+    drawText(target, b.primary ? fonts.title : fonts.bold, utf8(b.text), size, {p.x + s.x / 2.f, p.y + (s.y - static_cast<float>(size) * 1.32f) / 2.f},
+        active || b.primary || hover ? sf::Color(244, 220, 170) : theme::Text, Align::Center);
+}
+
+void drawHeading(sf::RenderTarget& target, const Fonts& fonts, const std::string& text, sf::Vector2f position, float right)
+{
+    drawText(target, fonts.bold, utf8(text), 16, position, theme::Gold);
+    const float from = position.x + 100.f;
+    sf::RectangleShape rule({std::max(0.f, right - from), 1.f});
+    rule.setPosition({from, position.y + 12.f});
+    rule.setFillColor(sf::Color(112, 84, 48, 110));
+    target.draw(rule);
+}
+
+void drawTooltip(sf::RenderTarget& target, const Fonts& fonts, sf::Vector2f mouse, const std::string& title, const std::string& detail)
+{
+    sf::Text a(fonts.bold, utf8(title), 18), b(fonts.regular, utf8(detail), 15);
+    const sf::Vector2f size{std::max(a.getLocalBounds().size.x, b.getLocalBounds().size.x) + 28.f, detail.empty() ? 38.f : 60.f};
+    const sf::Vector2f window = target.getView().getSize();
+    sf::Vector2f p = mouse + sf::Vector2f{18.f, 18.f};
+    p.x = std::min(p.x, window.x - size.x - 8.f);
+    p.y = std::min(p.y, window.y - size.y - 8.f);
+    drawBox(target, {p, size});
+    drawText(target, fonts.bold, utf8(title), 18, p + sf::Vector2f{14.f, 7.f}, theme::Gold);
+    drawText(target, fonts.regular, utf8(detail), 15, p + sf::Vector2f{14.f, 32.f}, theme::Text);
+}
+
+sf::Texture stoneTexture()
+{
+    constexpr unsigned w = 172, h = 256;
+    sf::Image image({w, h});
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            const float u = static_cast<float>(x), v = static_cast<float>(y);
+            const float n = fbm(u * 0.03f, v * 0.03f, 9u, 5), edge = std::min({u, static_cast<float>(w) - u, 60.f}) / 60.f;
+            const float k = (0.55f + 0.65f * n) * (0.6f + 0.4f * edge) + (cellValue(static_cast<int>(x), static_cast<int>(y), 4u) - 0.5f) * 0.06f;
+            image.setPixel({x, y}, sf::Color(static_cast<std::uint8_t>(34.f * k), static_cast<std::uint8_t>(29.f * k), static_cast<std::uint8_t>(34.f * k)));
+        }
+    sf::Texture texture;
+    if (!texture.loadFromImage(image))
+        throw std::runtime_error("cannot create the panel texture");
+    texture.setSmooth(true);
+    return texture;
+}
+
+} // namespace dg

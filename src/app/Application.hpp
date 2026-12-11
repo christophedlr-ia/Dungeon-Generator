@@ -1,11 +1,8 @@
 #pragma once
 
-#include "dg/scene/Scene.hpp"
+#include "dg/ui/MapWindow.hpp"
 #include "gen/Generator.hpp"
 #include "ui/Panel.hpp"
-#include "ui/Theme.hpp"
-
-#include <SFML/Graphics.hpp>
 
 #include <filesystem>
 #include <future>
@@ -14,10 +11,9 @@
 
 namespace dg {
 
-class Application {
+class Application : public MapWindow {
 public:
     Application(const std::filesystem::path& executable, const std::string& seedCode);
-    void run();
 
 private:
     struct Result {
@@ -25,44 +21,23 @@ private:
         Draft draft;
     };
 
-    Fonts m_fonts;
-    sf::RenderWindow m_window;
     Panel m_panel;
-    Scene m_scene;
-
     Seed m_wanted;                 // latest request
     bool m_pending = false;        // m_wanted is not being worked on yet
     std::future<Result> m_job;
     std::optional<Dungeon> m_dungeon;
-
-    sf::View m_screenView, m_mapView;
-    float m_zoom = 1.f;            // screen pixels per map pixel
-    sf::Vector2f m_center;
-    bool m_dragging = false;
     bool m_names = false;
-    bool m_fullscreen = false;
-    sf::Vector2i m_mouse;
-    float m_veil = 1.f;            // 1 hides the map
-    float m_time = 0.f;
-    sf::String m_notice;           // shown at the bottom of the map
-    float m_noticeEnd = 0.f;
 
-    void createWindow();
-    void handle(const sf::Event& event);
+    bool handle(const sf::Event& event) override;
+    void update(float dt) override;
+    void drawOverMap(sf::RenderTarget& target) override;
+    void drawPanel(sf::RenderTarget& target, float height) override { m_panel.draw(target, height); }
+
     void request(const Seed& seed);
-    void update(float dt);
-    void adopt(Result result);
-    void draw();
-    void drawLabels();
-    void drawTooltip();
-    void drawNotice();
+    void requestRandom();
     void exportMap();
-
-    sf::FloatRect mapArea() const;
-    float fitZoom() const;
-    void recenter();
-    void zoomAt(sf::Vector2i mouse, float factor);
-    void updateMapView();
+    void drawLabels(sf::RenderTarget& target);
+    void drawRoomTooltip(sf::RenderTarget& target);
 };
 
 } // namespace dg

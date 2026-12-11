@@ -1,7 +1,8 @@
-#include "ui/Theme.hpp"
+#include "dg/ui/Theme.hpp"
 
 #include <cmath>
 #include <stdexcept>
+#include <system_error>
 
 namespace dg {
 
@@ -9,7 +10,7 @@ namespace {
 
 sf::Font loadFont(const std::filesystem::path& executable, const char* file)
 {
-    for (const auto& base : {executable.parent_path() / "assets", std::filesystem::path(DG_SOURCE_ASSETS_DIR)}) {
+    for (const auto& base : {executable.parent_path() / "assets", std::filesystem::path(DG_UI_ASSETS_DIR)}) {
         const auto path = base / "fonts" / file;
         sf::Font font;
         if (std::filesystem::exists(path) && font.openFromFile(path))
@@ -19,6 +20,18 @@ sf::Font loadFont(const std::filesystem::path& executable, const char* file)
 }
 
 } // namespace
+
+std::filesystem::path executablePath(const char* argv0)
+{
+    std::error_code ec;
+#ifdef __linux__
+    auto path = std::filesystem::canonical("/proc/self/exe", ec);
+    if (!ec)
+        return path;
+#endif
+    auto fallback = std::filesystem::absolute(argv0, ec);
+    return ec ? std::filesystem::path(argv0) : fallback;
+}
 
 Fonts::Fonts(const std::filesystem::path& executable)
     : title(loadFont(executable, "PirataOne-Regular.ttf"))
@@ -64,6 +77,15 @@ void drawFrame(sf::RenderTarget& target, const sf::FloatRect& rect, sf::Color co
             stud.setFillColor(color);
             target.draw(stud);
         }
+}
+
+void drawBox(sf::RenderTarget& target, const sf::FloatRect& rect)
+{
+    sf::RectangleShape back(rect.size);
+    back.setPosition(rect.position);
+    back.setFillColor(sf::Color(12, 9, 12, 235));
+    target.draw(back);
+    drawFrame(target, rect, theme::Bronze);
 }
 
 void drawOrnament(sf::RenderTarget& target, float cx, float y, float halfWidth, sf::Color color)

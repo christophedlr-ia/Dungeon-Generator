@@ -69,6 +69,7 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 | [`algo`](libs/algo) | algorithmes de génération, utilisables hors des donjons |
 | [`map`](libs/map) | carte, format JSON, couches, anomalies |
 | [`render`](libs/render) | affichage de la carte |
+| [`ui`](libs/ui) | fenêtre, menu et base commune des éditeurs |
 
 ## Commandes
 
@@ -83,4 +84,4 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 ## Licences
 
 - Code : voir [LICENSE](LICENSE).
-- Polices *Pirata One* et *Almendra* : SIL Open Font License 1.1, voir [assets/fonts](assets/fonts).
+- Polices *Pirata One* et *Almendra* : SIL Open Font License 1.1, voir [libs/ui/assets/fonts](libs/ui/assets/fonts).

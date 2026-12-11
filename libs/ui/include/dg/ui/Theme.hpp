@@ -16,6 +16,9 @@ constexpr sf::Color Bronze{112, 84, 48};
 constexpr sf::Color Blood{122, 22, 26};
 } // namespace theme
 
+// Of the running program.
+std::filesystem::path executablePath(const char* argv0);
+
 struct Fonts {
     sf::Font title, regular, bold;
 
@@ -35,6 +38,9 @@ void drawText(sf::RenderTarget& target, const sf::Font& font, const sf::String& 
 
 // Bronze double frame with corner studs.
 void drawFrame(sf::RenderTarget& target, const sf::FloatRect& rect, sf::Color color);
+
+// Dark box within such a frame.
+void drawBox(sf::RenderTarget& target, const sf::FloatRect& rect);
 
 // Tapered rule with a central diamond.
 void drawOrnament(sf::RenderTarget& target, float centerX, float y, float halfWidth, sf::Color color);

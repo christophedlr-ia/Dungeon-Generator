@@ -1,18 +1,26 @@
 #pragma once
 
-#include "ui/Theme.hpp"
+#include "dg/ui/Theme.hpp"
 
 #include <string>
 
 namespace dg {
 
-// Single line of upper case ASCII.
+// Single line of text.
 class TextField {
 public:
-    explicit TextField(std::size_t maxLength) : m_max(maxLength) {}
+    enum class Accepts {
+        Anything,
+        UpperAscii, // lower case letters are turned into upper case
+    };
 
+    explicit TextField(std::size_t maxLength, Accepts accepts = Accepts::Anything) : m_max(maxLength), m_accepts(accepts) {}
+
+    // UTF-8.
     void setText(const std::string& text);
-    const std::string& text() const { return m_text; }
+    std::string text() const;
+    // As if it was typed.
+    void insert(char32_t c);
     bool focused() const { return m_focused; }
     // Focusing selects everything, so that typing replaces the content.
     void focus();
@@ -23,13 +31,13 @@ public:
     void draw(sf::RenderTarget& target, const sf::Font& font, const sf::FloatRect& rect, float time) const;
 
 private:
-    std::string m_text;
+    sf::String m_text;
     std::size_t m_max;
+    Accepts m_accepts;
     std::size_t m_caret = 0;
     bool m_focused = false;
     bool m_selected = false; // the whole text
 
-    void insert(char c);
     void eraseSelection();
 };
 

@@ -47,6 +47,8 @@ set(DG_MAP_TESTS ON CACHE BOOL "Build the tests of dungeon-map")
 add_subdirectory(libs/map)
 set(DG_RENDER_TESTS ON CACHE BOOL "Build the tests of dungeon-render")
 add_subdirectory(libs/render)
+set(DG_UI_TESTS ON CACHE BOOL "Build the tests of dungeon-ui")
+add_subdirectory(libs/ui)
 
 # --- Generation library (no SFML dependency) ----------------------------------
 file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
@@ -63,16 +65,10 @@ file(GLOB_RECURSE DG_SOURCES CONFIGURE_DEPENDS
 list(FILTER DG_SOURCES EXCLUDE REGEX "/src/gen/")
 
 add_executable(dungeon-generator ${DG_SOURCES})
-target_link_libraries(dungeon-generator PRIVATE dungeon-gen dg::scene SFML::Graphics Threads::Threads)
+target_link_libraries(dungeon-generator PRIVATE dungeon-gen dg::ui Threads::Threads)
 target_compile_options(dungeon-generator PRIVATE ${DG_WARNINGS})
-target_compile_definitions(dungeon-generator PRIVATE
-    DG_SOURCE_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
-
-# Copy assets next to the executable so the build directory is self-contained.
-add_custom_command(TARGET dungeon-generator POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:dungeon-generator>/assets
-    COMMENT "Copying assets")
+# Next to the executable, so that the build directory is self-contained.
+dg_ui_copy_assets(dungeon-generator)
 
 # --- Tests --------------------------------------------------------------------
 add_executable(generator-test tests/generator_test.cpp)

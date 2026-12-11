@@ -1,4 +1,4 @@
-#include "ui/TextField.hpp"
+#include "dg/ui/TextField.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,16 +7,22 @@ namespace dg {
 
 void TextField::setText(const std::string& text)
 {
-    m_text = text.substr(0, m_max);
-    m_caret = m_text.size();
+    m_text = utf8(text).substring(0, m_max);
+    m_caret = m_text.getSize();
     m_selected = false;
+}
+
+std::string TextField::text() const
+{
+    const sf::U8String text = m_text.toUtf8();
+    return {text.begin(), text.end()};
 }
 
 void TextField::focus()
 {
     m_focused = true;
-    m_selected = !m_text.empty();
-    m_caret = m_text.size();
+    m_selected = !m_text.isEmpty();
+    m_caret = m_text.getSize();
 }
 
 void TextField::eraseSelection()
@@ -25,15 +31,20 @@ void TextField::eraseSelection()
         setText("");
 }
 
-void TextField::insert(char c)
+void TextField::insert(char32_t c)
 {
-    if (c < ' ' || c > '~')
+    // Control characters.
+    if (c < U' ' || (c >= 0x7f && c < 0xa0))
         return;
-    if (c >= 'a' && c <= 'z')
-        c = static_cast<char>(c - 'a' + 'A');
+    if (m_accepts == Accepts::UpperAscii) {
+        if (c > U'~')
+            return;
+        if (c >= U'a' && c <= U'z')
+            c = c - U'a' + U'A';
+    }
     eraseSelection();
-    if (m_text.size() < m_max) {
-        m_text.insert(m_caret, 1, c);
+    if (m_text.getSize() < m_max) {
+        m_text.insert(m_caret, sf::String(c));
         ++m_caret;
     }
 }
@@ -45,8 +56,8 @@ bool TextField::handle(const sf::Event& event)
     if (const auto* e = event.getIf<sf::Event::TextEntered>()) {
         // Skip what Ctrl shortcuts produce; AltGr characters come with both.
         const bool control = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RControl);
-        if (e->unicode >= 32 && e->unicode < 127 && !control)
-            insert(static_cast<char>(e->unicode));
+        if (!control)
+            insert(e->unicode);
         return true;
     }
     const auto* key = event.getIf<sf::Event::KeyPressed>();
@@ -55,14 +66,13 @@ bool TextField::handle(const sf::Event& event)
     using Key = sf::Keyboard::Key;
     if (key->control) {
         if (key->code == Key::A)
-            m_selected = !m_text.empty();
+            m_selected = !m_text.isEmpty();
         else if (key->code == Key::C)
             sf::Clipboard::setString(m_text);
         else if (key->code == Key::V) {
             eraseSelection();
             for (const char32_t c : sf::Clipboard::getString())
-                if (c >= 32 && c < 127)
-                    insert(static_cast<char>(c));
+                insert(c);
         }
         return true;
     }
@@ -76,13 +86,13 @@ bool TextField::handle(const sf::Event& event)
     case Key::Delete:
         if (m_selected)
             eraseSelection();
-        else if (m_caret < m_text.size())
+        else if (m_caret < m_text.getSize())
             m_text.erase(m_caret, 1);
         break;
     case Key::Left: m_caret = m_selected ? 0 : m_caret - (m_caret > 0); m_selected = false; break;
-    case Key::Right: m_caret = m_selected ? m_text.size() : std::min(m_caret + 1, m_text.size()); m_selected = false; break;
+    case Key::Right: m_caret = m_selected ? m_text.getSize() : std::min(m_caret + 1, m_text.getSize()); m_selected = false; break;
     case Key::Home: m_caret = 0; m_selected = false; break;
-    case Key::End: m_caret = m_text.size(); m_selected = false; break;
+    case Key::End: m_caret = m_text.getSize(); m_selected = false; break;
     default: break;
     }
     return true; // typing must not trigger the shortcuts
@@ -115,7 +125,7 @@ void TextField::draw(sf::RenderTarget& target, const sf::Font& font, const sf::F
     target.draw(text);
     if (m_focused && !m_selected && std::fmod(time, 1.f) < 0.55f) {
         sf::RectangleShape caret({1.5f, rect.size.y - 16.f});
-        const sf::FloatRect before = sf::Text(font, m_text.substr(0, m_caret), text.getCharacterSize()).getLocalBounds();
+        const sf::FloatRect before = sf::Text(font, m_text.substring(0, m_caret), text.getCharacterSize()).getLocalBounds();
         caret.setPosition({origin.x + before.position.x + before.size.x + 2.f, rect.position.y + 8.f});
         caret.setFillColor(theme::Gold);
         target.draw(caret);
