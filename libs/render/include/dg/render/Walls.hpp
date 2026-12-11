@@ -21,7 +21,12 @@ float bilinear(float u, float v, F&& value)
 // where the map asks for it.
 class Walls {
 public:
-    explicit Walls(const Map& map) : m_map(map), m_seed(static_cast<std::uint32_t>(hashText(map.origin.code))) {}
+    explicit Walls(const Map& map) : m_map(map), m_seed(drawingSeed(map)) {}
+
+    // Of everything random in the drawing of a map. A map changed by hand gets
+    // a star at the end of its code, but keeps its looks: only the cells which
+    // have changed need drawing again.
+    static std::uint32_t drawingSeed(const Map& map);
 
     // Coordinates in cells.
     bool solid(float u, float v) const;

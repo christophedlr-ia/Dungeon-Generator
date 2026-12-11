@@ -2,8 +2,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace dg {
+
+std::uint32_t Walls::drawingSeed(const Map& map)
+{
+    std::string code = map.origin.code;
+    while (!code.empty() && code.back() == '*')
+        code.pop_back();
+    return static_cast<std::uint32_t>(hashText(code));
+}
 
 bool Walls::solid(float u, float v) const
 {

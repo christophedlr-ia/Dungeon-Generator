@@ -87,9 +87,22 @@ void fit(std::vector<Piece>& pieces, Rng& rng)
 
 } // namespace
 
-void insertPart(Dungeon& d, const Dungeon& part, Point shift)
+void insertPart(Dungeon& d, const Dungeon& part, Point shift, bool keepIds)
 {
-    const int firstRoom = static_cast<int>(d.rooms.size());
+    // Past every id in use or given before: plans number their own from 0.
+    const auto first = [&](const auto& items, int next) {
+        if (keepIds)
+            return 0;
+        for (const auto& item : items)
+            next = std::max(next, item.id + 1);
+        return next;
+    };
+    const int firstRoom = first(d.rooms, d.nextRoomId), firstCorridor = first(d.corridors, d.nextCorridorId), firstDoor = first(d.doors, d.nextDoorId);
+    if (keepIds) {
+        d.nextRoomId = std::max(d.nextRoomId, part.nextRoomId);
+        d.nextCorridorId = std::max(d.nextCorridorId, part.nextCorridorId);
+        d.nextDoorId = std::max(d.nextDoorId, part.nextDoorId);
+    }
     const auto moved = [&](Point p) { return Point{p.x + shift.x, p.y + shift.y}; };
 
     for (int y = 0; y < part.height(); ++y)
@@ -112,8 +125,10 @@ void insertPart(Dungeon& d, const Dungeon& part, Point shift)
             p = moved(p);
         d.rooms.push_back(std::move(room));
     }
-    for (Corridor corridor : part.corridors) {
-        corridor.id = static_cast<int>(d.corridors.size());
+    for (std::size_t i = 0; i < part.corridors.size(); ++i) {
+        Corridor corridor = part.corridors[i];
+        if (!keepIds)
+            corridor.id = firstCorridor + static_cast<int>(i);
         for (int* room : {&corridor.from, &corridor.to})
             if (*room >= 0)
                 *room += firstRoom;
@@ -121,8 +136,10 @@ void insertPart(Dungeon& d, const Dungeon& part, Point shift)
             p = moved(p);
         d.corridors.push_back(std::move(corridor));
     }
-    for (Door door : part.doors) {
-        door.id = static_cast<int>(d.doors.size());
+    for (std::size_t i = 0; i < part.doors.size(); ++i) {
+        Door door = part.doors[i];
+        if (!keepIds)
+            door.id = firstDoor + static_cast<int>(i);
         door.pos = moved(door.pos);
         d.doors.push_back(door);
     }

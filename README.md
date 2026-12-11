@@ -67,12 +67,36 @@ dessus, ou ne mener nulle part. Deux salles gardent toujours un mur entre elles.
 
 *Carte vierge* part d'une carte sans rien, pour tout construire de cette façon.
 
+### Retoucher la carte à la main
+
+La barre en haut de la carte donne cinq modes d'édition, aussi accessibles par les touches `1` à
+`5` (`0` revient à la navigation). Chaque outil montre ce qu'il va faire avant d'agir ; un clic
+gauche maintenu dessine plusieurs cases d'un coup, et `Tab` passe à l'outil suivant.
+
+| Mode | Outils |
+|---|---|
+| `1` Sols | sol de salle (rejoint la salle touchée, sinon en crée une), sol de couloir (chaque tracé devient un couloir), effacer |
+| `2` Murs | ajouter un mur, retirer un mur (il devient le sol voisin), ouvrir un passage à travers un mur de 3 cases au plus |
+| `3` Portes | porte en bois ou en fer (elle s'ajuste au passage), retirer, modifier : matière, sens, largeur |
+| `4` Nature | inonder, assécher, murs taillés, arrondis ou naturels |
+| `5` Sélection | un rectangle à effacer, remplir de sol de salle ou de couloir, en faire une nouvelle salle, inonder… et le rôle de la salle |
+
+Rien n'est relié ni corrigé à la place de l'utilisateur : salles condamnées, passages secrets,
+impasses et zones isolées sont permis. Ce qui semble incohérent (salle coupée en deux, porte dans la
+roche ou qui ne ferme aucun passage, couloir interrompu…) est encadré de rouge, et expliqué au survol
+ou dans la ligne d'édition de la porte. Construire au-delà des bords agrandit la carte. Toutes les
+retouches s'annulent (`Ctrl+Z`) ; seules les cases touchées sont redessinées et ré-éclairées.
+
+Les murs ne sont pas enregistrés à part : un mur est une case de roche qui touche un sol. Bâtir un
+mur, c'est donc rendre un sol à la roche, et en retirer un, c'est en faire un sol ; murs et sols ne
+peuvent ainsi jamais se contredire. Voir [`libs/map`](libs/map#murs).
+
 ## Export JSON
 
 Le bouton *Exporter* (ou `E`) enregistre le donjon affiché dans `~/Dungeon-Generator`, au
 format `dungeon-map` : une carte pour un jeu, ou une base que d'autres générateurs
 enrichissent dans n'importe quel ordre. Il contient la structure (salles, couloirs, roche,
-portes), sans le mobilier ni les lumières. L'export fonctionne aussi sans fenêtre :
+portes, retouches comprises), sans le mobilier ni les lumières. L'export fonctionne aussi sans fenêtre :
 
 ```sh
 ./build/dungeon-generator --export donjon.json BM-ABC   # « - » écrit sur la sortie standard
@@ -90,9 +114,9 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 |---|---|
 | [`core`](libs/core) | points, grilles, tirages aléatoires |
 | [`algo`](libs/algo) | algorithmes de génération, utilisables hors des donjons |
-| [`map`](libs/map) | carte, format JSON, couches, anomalies |
+| [`map`](libs/map) | carte, format JSON, couches, retouches de la structure, anomalies |
 | [`render`](libs/render) | affichage de la carte |
-| [`ui`](libs/ui) | fenêtre, menu et base commune des éditeurs |
+| [`ui`](libs/ui) | fenêtre, menu, barre d'outils, tracé à la souris, base commune des éditeurs |
 
 ## Commandes
 
@@ -102,6 +126,8 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 | Rejouer une graine | la saisir, puis `Entrée` |
 | Zoom, déplacement | molette, glisser |
 | Ajouter une portion, une salle, un couloir | boutons ou `P`, `S`, `C` |
+| Retoucher la carte : sols, murs, portes, nature, sélection | barre du haut ou `1` à `5`, `0` pour naviguer |
+| Outil suivant, effacer la sélection | `Tab`, `Suppr` |
 | Annuler, rétablir | `Ctrl+Z`, `Ctrl+Y` |
 | Exporter en JSON | bouton ou `E` |
 | Recentrer, plein écran | `R`, `F11` |

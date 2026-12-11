@@ -7,11 +7,19 @@ namespace dg {
 
 namespace {
 
-template <typename T>
-const T* find(const std::vector<T>& items, int id)
+template <typename V>
+auto find(V& items, int id)
 {
-    const auto it = std::find_if(items.begin(), items.end(), [&](const T& item) { return item.id == id; });
+    const auto it = std::find_if(items.begin(), items.end(), [&](const auto& item) { return item.id == id; });
     return it == items.end() ? nullptr : &*it;
+}
+
+template <typename T>
+int fresh(const std::vector<T>& items, int& next)
+{
+    for (const T& item : items)
+        next = std::max(next, item.id + 1);
+    return next++;
 }
 
 } // namespace
@@ -25,6 +33,7 @@ void Map::resize(int width, int height)
     rooms.clear();
     corridors.clear();
     doors.clear();
+    nextRoomId = nextCorridorId = nextDoorId = 0;
 }
 
 const Room* Map::findRoom(int id) const
@@ -40,6 +49,36 @@ const Corridor* Map::findCorridor(int id) const
 const Door* Map::findDoor(int id) const
 {
     return find(doors, id);
+}
+
+Room* Map::findRoom(int id)
+{
+    return find(rooms, id);
+}
+
+Corridor* Map::findCorridor(int id)
+{
+    return find(corridors, id);
+}
+
+Door* Map::findDoor(int id)
+{
+    return find(doors, id);
+}
+
+int Map::newRoomId()
+{
+    return fresh(rooms, nextRoomId);
+}
+
+int Map::newCorridorId()
+{
+    return fresh(corridors, nextCorridorId);
+}
+
+int Map::newDoorId()
+{
+    return fresh(doors, nextDoorId);
 }
 
 std::string Map::ascii() const

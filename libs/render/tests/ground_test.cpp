@@ -59,5 +59,11 @@ int main()
             (close ? inside : outside) = true;
         }
     CHECK(inside && !outside);
+
+    // Changed by hand, the map keeps its looks, so that only the cells which
+    // have changed need drawing again.
+    Map edited = map;
+    edited.origin.code += '*';
+    CHECK(bakeGround(edited, Tile).rgba == changed.rgba);
     return failures ? 1 : 0;
 }

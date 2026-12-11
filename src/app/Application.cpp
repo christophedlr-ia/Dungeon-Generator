@@ -15,7 +15,9 @@ namespace dg {
 namespace {
 
 constexpr int LeastTile = 8, MostPixels = 32'000'000;
-constexpr std::size_t MaxPast = 30;
+constexpr std::size_t MaxPast = 50;
+// Ambient light while editing a map which has lights: the rest is not dark.
+constexpr Rgb EditAmbient{0.52f, 0.52f, 0.58f};
 
 // Away from the build directory, which is often wiped.
 std::filesystem::path exportDirectory()
@@ -32,6 +34,38 @@ std::string toUtf8(const std::filesystem::path& path)
 {
     const auto text = path.u8string();
     return {text.begin(), text.end()};
+}
+
+// Gives the scene what differs between two lists, whose items keep their
+// numbers as long as they stay.
+template <typename T, typename Set, typename Remove>
+void syncList(const std::vector<T>& before, std::vector<int>& keys, const std::vector<T>& after, int& next, Set&& set, Remove&& remove)
+{
+    std::vector<int> out;
+    out.reserve(after.size());
+    std::size_t j = 0;
+    for (const T& item : after) {
+        std::size_t k = j;
+        while (k < before.size() && !(before[k] == item))
+            ++k;
+        if (k < before.size()) {
+            for (; j < k; ++j)
+                remove(keys[j]);
+            out.push_back(keys[k]);
+            j = k + 1;
+        } else {
+            out.push_back(next);
+            set(next++, item);
+        }
+    }
+    for (; j < before.size(); ++j)
+        remove(keys[j]);
+    keys = std::move(out);
+}
+
+bool sameSize(const Map& a, const Map& b)
+{
+    return a.width() == b.width() && a.height() == b.height();
 }
 
 } // namespace
@@ -95,6 +129,8 @@ Application::Application(const std::filesystem::path& executable, const std::str
     , m_portionDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
     , m_roomDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
     , m_corridorDialog(fonts(), [this](ElementDialog::Result result) { m_placement.emplace(std::move(result)); })
+    , m_editor(fonts(), {[this] { return m_dungeon ? &*m_dungeon : nullptr; }, [this] { return m_job.valid() || static_cast<bool>(m_next); },
+                            [this](StructureEditor::Change change) { edit(std::move(change)); }})
 {
     Seed seed = Seed::parse(seedCode, {});
     if (seed.text.empty())
@@ -107,6 +143,8 @@ bool Application::handle(const sf::Event& event)
     if (ElementDialog* dialog = openDialog())
         return dialog->handle(event);
     if (m_panel.handle(event))
+        return true;
+    if (!m_placement && m_dungeon && !veiled() && m_editor.handle(event, mouseCell(), mouseOverMap()))
         return true;
     if (const auto* press = event.getIf<sf::Event::MouseButtonPressed>(); press && m_placement && press->button == sf::Mouse::Button::Left) {
         // The mouse may have moved since the last frame.
@@ -151,7 +189,7 @@ void Application::exportMap()
 {
     if (!m_dungeon)
         return;
-    if (m_dungeon->rooms.empty() && m_dungeon->additions == 0) {
+    if (std::none_of(m_dungeon->cells.begin(), m_dungeon->cells.end(), [](Cell c) { return c != Cell::Rock; })) {
         notify("La carte est vierge : rien à exporter");
         return;
     }
@@ -240,15 +278,7 @@ void Application::undo()
         return;
     m_placement.reset();
     m_nextIsNew = false;
-    m_next = [this] {
-        if (m_past.empty())
-            return;
-        const Step& step = m_past.back();
-        std::optional<Point> shift;
-        if (step.shift)
-            shift = Point{-step.shift->x, -step.shift->y};
-        start(Change::Undo, shift, [dungeon = step.dungeon] { return dungeon; });
-    };
+    m_next = [this] { travel(m_past, m_future, Change::Undo); };
 }
 
 void Application::redo()
@@ -257,10 +287,76 @@ void Application::redo()
         return;
     m_placement.reset();
     m_nextIsNew = false;
-    m_next = [this] {
-        if (!m_future.empty())
-            start(Change::Redo, m_future.back().shift, [dungeon = m_future.back().dungeon] { return dungeon; });
-    };
+    m_next = [this] { travel(m_future, m_past, Change::Redo); };
+}
+
+void Application::travel(std::vector<Step>& from, std::vector<Step>& to, Change change)
+{
+    if (from.empty() || !m_dungeon)
+        return;
+    Step& step = from.back();
+    if (step.area && sameSize(step.dungeon, *m_dungeon)) {
+        // Changed by hand: only these cells are drawn again.
+        const Rect area = *step.area;
+        Dungeon target = std::move(step.dungeon);
+        from.pop_back();
+        to.push_back({*m_dungeon, std::nullopt, area});
+        applyLocal(std::move(target), area);
+        notify(change == Change::Undo ? "Annulé · Ctrl+Y pour rétablir" : "Rétabli · Ctrl+Z pour annuler");
+        return;
+    }
+    std::optional<Point> shift = step.shift;
+    if (shift && change == Change::Undo)
+        shift = Point{-shift->x, -shift->y};
+    start(change, shift, [dungeon = step.dungeon] { return dungeon; });
+}
+
+// --- Changes by hand -------------------------------------------------------------
+
+void Application::edit(StructureEditor::Change change)
+{
+    if (!m_dungeon)
+        return;
+    if (m_job.valid() || m_next) {
+        notify("Patientez : la carte est en cours de mise à jour");
+        return;
+    }
+    Dungeon next = *m_dungeon;
+    const EditResult result = change(next);
+    if (!result.done())
+        return;
+    m_placement.reset();
+    if (!result.grown) {
+        m_past.push_back({*m_dungeon, std::nullopt, result.changes.cells});
+        if (m_past.size() > MaxPast)
+            m_past.erase(m_past.begin());
+        m_future.clear();
+        applyLocal(std::move(next), result.changes.cells);
+        return;
+    }
+    // A larger map: drawn all again, aside.
+    const int most = std::min(4096, static_cast<int>(sf::Texture::getMaximumSize()) / LeastTile);
+    if (next.width() > most || next.height() > most || next.width() > MostPixels / (LeastTile * LeastTile) / next.height()) {
+        notify("La carte serait trop grande");
+        return;
+    }
+    start(Change::Edit, result.shift, [next = std::move(next)] { return next; });
+}
+
+void Application::applyLocal(Dungeon next, const Rect& area)
+{
+    Scene& view = scene();
+    syncList(m_dungeon->props, m_propKeys, next.props, m_nextKey, [&](int key, const Prop& p) { view.setProp(key, p); }, [&](int key) { view.removeProp(key); });
+    syncList(m_dungeon->lights, m_lightKeys, next.lights, m_nextKey, [&](int key, const Light& l) { view.setLight(key, l); }, [&](int key) { view.removeLight(key); });
+    m_dungeon = std::move(next);
+    view.refresh(*m_dungeon, area);
+    m_panel.show(*m_dungeon);
+    m_editor.mapChanged();
+}
+
+bool Application::mouseOverMap() const
+{
+    return mouseOnMap() && !m_editor.overBar(mouse());
 }
 
 // --- Changes of the map ----------------------------------------------------------
@@ -286,9 +382,14 @@ void Application::finish(Result result)
     switch (m_change) {
     case Change::New:
         // What was made by hand is not lost.
-        if (m_dungeon && m_dungeon->additions > 0)
+        if (m_dungeon && (m_dungeon->additions > 0 || m_dungeon->edits > 0))
             m_past.push_back({std::move(*m_dungeon), {}});
         m_future.clear();
+        break;
+    case Change::Edit:
+        m_past.push_back({std::move(*m_dungeon), m_shift});
+        m_future.clear();
+        notify("La carte s'est agrandie · Ctrl+Z pour annuler");
         break;
     case Change::Place:
         m_past.push_back({std::move(*m_dungeon), m_shift});
@@ -320,6 +421,19 @@ void Application::finish(Result result)
         show(result.draft);
     m_dungeon = std::move(result.dungeon);
     m_panel.show(*m_dungeon);
+    // The scene numbers them by their positions.
+    m_propKeys.resize(m_dungeon->props.size());
+    m_lightKeys.resize(m_dungeon->lights.size());
+    for (std::size_t i = 0; i < m_propKeys.size(); ++i)
+        m_propKeys[i] = static_cast<int>(i);
+    for (std::size_t i = 0; i < m_lightKeys.size(); ++i)
+        m_lightKeys[i] = static_cast<int>(i);
+    m_nextKey = static_cast<int>(std::max(m_propKeys.size(), m_lightKeys.size()));
+    m_editLight = false; // the scene has its own ambient light again
+    if (m_change == Change::New && !m_shift)
+        m_editor.reset();
+    else
+        m_editor.mapChanged(m_shift);
 }
 
 void Application::update(float dt)
@@ -342,6 +456,11 @@ void Application::update(float dt)
 
     if (m_placement && mouseOnMap())
         m_placement->follow(*m_dungeon, mouseCell());
+    m_editor.setArea(camera().area());
+    if (m_dungeon && !scene().empty() && !m_dungeon->lights.empty() && m_editor.active() != m_editLight) {
+        m_editLight = m_editor.active();
+        scene().setAmbient(m_editLight ? EditAmbient : Darkness);
+    }
 }
 
 void Application::drawOverMap(sf::RenderTarget& target)
@@ -350,8 +469,11 @@ void Application::drawOverMap(sf::RenderTarget& target)
         drawLabels(target);
     if (m_placement)
         drawPlacement(target);
+    else if (m_editor.active())
+        m_editor.drawOverMap(target, [this](sf::Vector2f cell) { return onScreen(cell); }, mouse(), mouseOverMap() && !openDialog(), time());
     else if (!openDialog())
         drawRoomTooltip(target);
+    m_editor.drawBar(target);
 }
 
 void Application::drawPanel(sf::RenderTarget& target, float height)
@@ -395,17 +517,16 @@ void Application::drawLabels(sf::RenderTarget& target)
 
 void Application::drawRoomTooltip(sf::RenderTarget& target)
 {
-    if (!mouseOnMap())
+    if (!mouseOverMap())
         return;
     const sf::Vector2f cell = mouseCell();
     const int x = static_cast<int>(std::floor(cell.x)), y = static_cast<int>(std::floor(cell.y));
     if (!m_dungeon->isFloor(x, y))
         return;
-    if (const int id = m_dungeon->roomAt(x, y); id >= 0) {
-        const Room& room = m_dungeon->rooms[static_cast<std::size_t>(id)];
-        drawTooltip(target, fonts(), mouse(), label(room.role),
-            std::string("Forme : ") + label(room.shape) + " · " + std::to_string(room.bounds.w) + " × " + std::to_string(room.bounds.h));
-    } else {
+    if (const Room* room = m_dungeon->findRoom(m_dungeon->roomAt(x, y))) {
+        drawTooltip(target, fonts(), mouse(), label(room->role),
+            std::string("Forme : ") + label(room->shape) + " · " + std::to_string(room->bounds.w) + " × " + std::to_string(room->bounds.h));
+    } else if (m_dungeon->roomAt(x, y) < 0) {
         drawTooltip(target, fonts(), mouse(), "Couloir");
     }
 }

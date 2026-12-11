@@ -35,6 +35,11 @@ struct Corridor {
     int width = 1;
     std::vector<Point> path;
     int id = 0;
+    // Kept in memory only, never written: the corridor it is a piece of, once
+    // cut by an edit, so that opening the cut joins the same pieces again.
+    int cutFrom = -1;
+
+    int lineage() const { return cutFrom >= 0 ? cutFrom : id; }
 };
 
 struct Door {
@@ -74,7 +79,12 @@ struct Map {
     std::vector<Corridor> corridors;
     std::vector<Door> doors;
 
-    // Back to solid rock.
+    // Lower bounds of the next ids: an id is never given twice, not even after
+    // its element has been removed. Not saved: the files are never read back
+    // by the map editor.
+    int nextRoomId = 0, nextCorridorId = 0, nextDoorId = 0;
+
+    // Back to solid rock, without any element.
     void resize(int width, int height);
 
     int width() const { return cells.width(); }
@@ -90,6 +100,14 @@ struct Map {
     const Room* findRoom(int id) const;
     const Corridor* findCorridor(int id) const;
     const Door* findDoor(int id) const;
+    Room* findRoom(int id);
+    Corridor* findCorridor(int id);
+    Door* findDoor(int id);
+
+    // Fresh ids, above every id in use or used before.
+    int newRoomId();
+    int newCorridorId();
+    int newDoorId();
 
     // Text dump, for tests and debugging.
     std::string ascii() const;

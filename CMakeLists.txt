@@ -80,3 +80,8 @@ add_executable(portion-test tests/portion_test.cpp)
 target_link_libraries(portion-test PRIVATE dungeon-gen)
 target_compile_options(portion-test PRIVATE ${DG_WARNINGS})
 add_test(NAME portion COMMAND portion-test)
+
+add_executable(edit-test tests/edit_test.cpp)
+target_link_libraries(edit-test PRIVATE dungeon-gen)
+target_compile_options(edit-test PRIVATE ${DG_WARNINGS})
+add_test(NAME edit COMMAND edit-test)

@@ -84,6 +84,11 @@ struct Scene::Sprites {
     Atlas atlas;
     std::map<Look, Pair> props;
     std::vector<Atlas::Place> doors;
+    // Doors look the same wherever they have the same place and kind.
+    using DoorLook = std::tuple<int, int, int, bool, bool>;
+    std::map<DoorLook, Atlas::Place> doorLooks;
+
+    static DoorLook lookOf(const Door& d) { return {d.pos.x, d.pos.y, d.span, d.alongX, d.iron}; }
 
     static Look lookOf(const Prop& looks) { return {looks.kind, looks.size, looks.angle, looks.variant}; }
 
@@ -126,8 +131,12 @@ void Scene::show(const Draft& draft)
 
     m_sprites = std::make_unique<Sprites>();
     m_doors = draft.doors;
-    for (const Sprite& sprite : draft.doorSprites)
-        m_sprites->doors.push_back(m_sprites->atlas.add(sprite));
+    for (std::size_t i = 0; i < draft.doorSprites.size(); ++i) {
+        const auto [it, added] = m_sprites->doorLooks.try_emplace(Sprites::lookOf(draft.doors[i]));
+        if (added)
+            it->second = m_sprites->atlas.add(draft.doorSprites[i]);
+        m_sprites->doors.push_back(it->second);
+    }
     m_props.clear();
     for (std::size_t i = 0; i < draft.props.size(); ++i) {
         const DraftProp& p = draft.props[i];
@@ -185,8 +194,13 @@ void Scene::refresh(const Map& map, const Rect& cells)
     m_light->refresh(map, cells);
     m_doors = map.doors;
     m_sprites->doors.clear();
-    for (const Door& door : m_doors)
-        m_sprites->doors.push_back(m_sprites->atlas.add(paintSprite(door, m_tile)));
+    // Only the new doors are painted: the atlas would otherwise keep growing.
+    for (const Door& door : m_doors) {
+        const auto [it, added] = m_sprites->doorLooks.try_emplace(Sprites::lookOf(door));
+        if (added)
+            it->second = m_sprites->atlas.add(paintSprite(door, m_tile));
+        m_sprites->doors.push_back(it->second);
+    }
     m_changed = m_groundChanged = true;
 }
 

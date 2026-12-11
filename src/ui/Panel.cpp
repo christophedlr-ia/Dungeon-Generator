@@ -97,7 +97,7 @@ void Panel::show(const Dungeon& d)
         {"Dimensions", n(d.width()) + " × " + n(d.height()) + " cases"},
         {"Salles", n(d.rooms.size()) + " (" + n(shapes.size()) + (shapes.size() > 1 ? " formes)" : " forme)")},
         {"Couloirs", n(d.corridors.size())},
-        d.additions > 0 ? std::pair<std::string, std::string>{"Ajouts à la main", n(d.additions)}
+        d.additions > 0 || d.edits > 0 ? std::pair<std::string, std::string>{"Ajouts · retouches", n(d.additions) + " · " + n(d.edits)}
                        : std::pair<std::string, std::string>{"Étroits · moyens · larges", n(widths[1]) + " · " + n(widths[2]) + " · " + n(widths[3])},
         {"Portes", n(d.doors.size())},
         {"Trésors", n(treasures)},

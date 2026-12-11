@@ -31,6 +31,9 @@ bool fits(const Map& map, const Map& portion, Point at, bool mayTouch = false);
 // The map once grown to hold the portion, in its current coordinates.
 Rect extended(const Map& map, const Map& portion, Point at);
 
+// Marks a map made from a seed as changed by hand, before its first change.
+void markManual(Dungeon& d);
+
 // Sets the portion on the map, which grows as needed, and joins nothing.
 Dungeon placePortion(const Dungeon& map, const Dungeon& portion, Point at);
 

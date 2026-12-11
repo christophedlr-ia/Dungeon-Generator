@@ -19,6 +19,7 @@ struct Prop {
     float size = 1.f;
     float angle = 0.f;
     std::uint32_t variant = 0;
+    bool operator==(const Prop&) const = default;
 };
 
 enum class LightKind { Flame, Candle, Glow };
@@ -28,6 +29,7 @@ struct Light {
     float x = 0, y = 0;
     float radius = 5.f;
     float r = 1.f, g = 1.f, b = 1.f;
+    bool operator==(const Light&) const = default;
 };
 
 } // namespace dg

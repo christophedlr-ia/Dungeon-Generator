@@ -83,6 +83,15 @@ Dungeon generatePortion(const PortionRequest& request)
     return cropped(d);
 }
 
+void markManual(Dungeon& d)
+{
+    // The seed alone does not rebuild this map any more.
+    if (d.additions == 0 && d.edits == 0 && !d.seed.text.empty() && !d.origin.code.ends_with('*')) {
+        d.origin.code += '*';
+        d.origin.algorithm += "+manual";
+    }
+}
+
 Dungeon blankDungeon(DungeonSize size)
 {
     Dungeon d;
@@ -124,15 +133,12 @@ Dungeon placePortion(const Dungeon& map, const Dungeon& portion, Point at)
     out.mazeWidth = map.mazeWidth;
     out.author = map.author;
     out.origin = map.origin;
-    // The seed alone does not rebuild this map any more.
-    if (map.additions == 0 && !map.seed.text.empty()) {
-        out.origin.code += '*';
-        out.origin.algorithm += "+manual";
-    }
-    out.name = map.rooms.empty() && map.additions == 0 ? portion.name : map.name;
+    out.edits = map.edits;
+    markManual(out);
+    out.name = map.rooms.empty() && map.additions == 0 && map.edits == 0 ? portion.name : map.name;
     out.additions = map.additions + 1;
     out.resize(bounds.w, bounds.h);
-    insertPart(out, map, {-bounds.x, -bounds.y}); // first, so that it keeps its ids
+    insertPart(out, map, {-bounds.x, -bounds.y}, true);
     insertPart(out, portion, {at.x - bounds.x, at.y - bounds.y});
     removeHanging(out);
     return out;

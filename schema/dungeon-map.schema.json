@@ -59,12 +59,19 @@
             "width": {"type": "integer", "minimum": 1},
             "height": {"type": "integer", "minimum": 1},
             "legend": {
-              "description": "Meaning of each character of 'tiles'.",
+              "description": "Meaning of each character of 'tiles': ' ' rock, '#' wall (rock next to a floor), '.' room, ':' corridor, '~' flooded room, '=' flooded corridor (only in the maps which have some).",
               "type": "object",
               "additionalProperties": {
                 "type": "object",
                 "required": ["type", "walkable"],
-                "properties": {"type": {"type": "string"}, "walkable": {"type": "boolean"}}
+                "properties": {
+                  "type": {"type": "string"},
+                  "walkable": {"type": "boolean"},
+                  "floor": {
+                    "description": "Kind of floor under it, when the type alone does not say: 'corridor' for the water of a flooded corridor ('='). Water is a room floor otherwise.",
+                    "enum": ["room", "corridor"]
+                  }
+                }
               }
             },
             "tiles": {

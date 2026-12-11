@@ -15,7 +15,8 @@ struct Dungeon : Map {
     Seed seed;
     int mazeWidth = 1; // width of the passages, for mazes
     int wantedRooms = 0; // 0: up to the algorithm
-    int additions = 0; // set by hand
+    int additions = 0; // portions, rooms and corridors set by hand
+    int edits = 0;     // changes by hand of the cells and the doors
     std::vector<Prop> props;
     std::vector<Light> lights;
 };

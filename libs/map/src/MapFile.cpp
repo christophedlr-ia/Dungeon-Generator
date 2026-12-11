@@ -53,7 +53,7 @@ std::string pretty(const Json& json, const std::string& indent = "")
 char tile(const Map& m, int x, int y)
 {
     switch (m.at(x, y)) {
-    case Cell::Corridor: return ':';
+    case Cell::Corridor: return m.water[{x, y}] ? '=' : ':';
     case Cell::Room: return m.water[{x, y}] ? '~' : '.';
     case Cell::Rock: break;
     }
@@ -80,11 +80,13 @@ Json toArray(const std::vector<Point>& points)
 Json gridJson(const Map& m)
 {
     Json tiles = Json::array(), rooms = Json::array(), smoothness = Json::array();
+    bool floodedCorridors = false;
     for (int y = 0; y < m.height(); ++y) {
         std::string line, smooth;
         Json ids = Json::array();
         for (int x = 0; x < m.width(); ++x) {
             line += tile(m, x, y);
+            floodedCorridors = floodedCorridors || line.back() == '=';
             ids.push_back(m.roomAt(x, y));
             smooth += static_cast<char>('0' + m.smoothness[{x, y}]);
         }
@@ -99,6 +101,11 @@ Json gridJson(const Map& m)
     explain(".", "room", true);
     explain(":", "corridor", true);
     explain("~", "water", true);
+    // Only in the maps which have some, so that the others stay as they were.
+    if (floodedCorridors) {
+        explain("=", "water", true);
+        legend["="]["floor"] = "corridor";
+    }
 
     Json out;
     out["width"] = m.width();
@@ -228,9 +235,10 @@ void readGrid(const Json& json, Map& m)
         Tile& t = legend[static_cast<std::uint8_t>(key[0])];
         t.known = true;
         t.water = type == "water";
-        if (type == "room" || t.water)
+        const bool corridor = value.contains("floor") && value.at("floor") == "corridor";
+        if ((type == "room" || t.water) && !corridor)
             t.cell = Cell::Room;
-        else if (type == "corridor" || value.at("walkable").get<bool>())
+        else if (type == "corridor" || corridor || value.at("walkable").get<bool>())
             t.cell = Cell::Corridor;
     }
 

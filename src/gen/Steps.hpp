@@ -15,8 +15,9 @@ Point sizeOf(DungeonSize size);
 Author author();
 // All the rooms and corridors, by the algorithm of the seed.
 void drawPlan(Dungeon& d, std::uint64_t hash);
-// Copies a whole plan into a map, moved by `shift`.
-void insertPart(Dungeon& d, const Dungeon& part, Point shift);
+// Copies a whole plan into a map, moved by `shift`. Its elements get fresh
+// ids, unless they keep theirs: then the map must not have any yet.
+void insertPart(Dungeon& d, const Dungeon& part, Point shift, bool keepIds = false);
 // Only what is around the floors, with some rock.
 Dungeon cropped(const Dungeon& plan);
 

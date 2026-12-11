@@ -36,6 +36,9 @@ l'objet dans la liste donnée à `prepare`, ou un nouveau numéro pour un nouvel
 | murs ou portes modifiés (`refresh`) | les cases modifiées et leurs voisines |
 | autre carte (`show`) | tout |
 
+Une carte retouchée à la main (code suivi de `*`) garde le même dessin : seules les cases modifiées
+changent. Les portes déjà peintes ne le sont pas à nouveau lors d'un `refresh`.
+
 Une carte **sans aucune lumière** s'affiche en plein jour : sinon, elle serait presque noire tant
 que l'éditeur d'éclairage n'est pas passé.
 
