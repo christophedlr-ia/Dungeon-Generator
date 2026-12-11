@@ -1,32 +1,34 @@
 #pragma once
 
-#include "render/Noise.hpp"
+#include "dg/render/Noise.hpp"
 
 #include <cstdint>
 #include <vector>
 
 namespace dg {
 
-// Software painter over an RGBA image. Coordinates are in dungeon cells, every
-// shape is anti-aliased from its signed distance.
+// Software painter over an RGBA image, whose colours are multiplied by their
+// opacity. Coordinates are in cells, every shape is anti-aliased from its signed
+// distance.
 class Painter {
 public:
     enum class Mode { Blend, Add };
 
-    Painter(std::vector<std::uint8_t>& pixels, int width, int height, int tile, Mode mode)
-        : m_pixels(pixels), m_width(width), m_height(height), m_tile(static_cast<float>(tile)), m_mode(mode) {}
+    // (left, top) are the coordinates of the first pixel, in cells.
+    Painter(std::vector<std::uint8_t>& pixels, int width, int height, int tile, Mode mode, int left = 0, int top = 0)
+        : m_pixels(pixels), m_width(width), m_height(height), m_left(left * tile), m_top(top * tile), m_tile(static_cast<float>(tile)), m_mode(mode) {}
 
     // Visits the pixels around (x, y). `shade(dx, dy, color)` gets the offset
     // from the centre, in cells, sets the colour and returns the opacity.
     template <typename F>
     void area(float x, float y, float rx, float ry, F&& shade)
     {
-        const int x0 = std::max(0, static_cast<int>((x - rx) * m_tile) - 1), x1 = std::min(m_width - 1, static_cast<int>((x + rx) * m_tile) + 1);
-        const int y0 = std::max(0, static_cast<int>((y - ry) * m_tile) - 1), y1 = std::min(m_height - 1, static_cast<int>((y + ry) * m_tile) + 1);
+        const int x0 = std::max(0, pixel(x - rx) - 1 - m_left), x1 = std::min(m_width - 1, pixel(x + rx) + 1 - m_left);
+        const int y0 = std::max(0, pixel(y - ry) - 1 - m_top), y1 = std::min(m_height - 1, pixel(y + ry) + 1 - m_top);
         for (int py = y0; py <= y1; ++py)
             for (int px = x0; px <= x1; ++px) {
                 Rgb c;
-                const float dx = (static_cast<float>(px) + 0.5f) / m_tile - x, dy = (static_cast<float>(py) + 0.5f) / m_tile - y;
+                const float dx = (static_cast<float>(px + m_left) + 0.5f) / m_tile - x, dy = (static_cast<float>(py + m_top) + 0.5f) / m_tile - y;
                 const float a = shade(dx, dy, c);
                 if (a > 0.f)
                     put(px, py, c, std::min(a, 1.f));
@@ -111,16 +113,19 @@ public:
 
 private:
     std::vector<std::uint8_t>& m_pixels;
-    int m_width, m_height;
+    int m_width, m_height, m_left, m_top;
     float m_tile;
     Mode m_mode;
+
+    int pixel(float cells) const { return static_cast<int>(std::floor(cells * m_tile)); }
 
     void put(int px, int py, Rgb c, float a)
     {
         std::uint8_t* p = &m_pixels[(static_cast<std::size_t>(py) * static_cast<std::size_t>(m_width) + static_cast<std::size_t>(px)) * 4];
         const float keep = m_mode == Mode::Add ? 1.f : 1.f - a;
-        const float in[3] = {c.r, c.g, c.b};
-        for (int i = 0; i < 3; ++i)
+        // What is merely added lets everything through.
+        const float in[4] = {c.r, c.g, c.b, m_mode == Mode::Add ? 0.f : 1.f};
+        for (int i = 0; i < 4; ++i)
             p[i] = static_cast<std::uint8_t>(std::clamp(static_cast<float>(p[i]) * keep + in[i] * 255.f * a, 0.f, 255.f));
     }
 };

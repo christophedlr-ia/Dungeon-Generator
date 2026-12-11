@@ -163,7 +163,7 @@ void Application::update(float dt)
 {
     m_time += dt;
     m_panel.update(dt);
-    m_effects.update(dt);
+    m_scene.update(dt);
 
     // The generation runs aside, so that the window never freezes.
     if (m_job.valid() && m_job.wait_for(std::chrono::seconds(0)) == std::future_status::ready && m_veil >= 1.f) {
@@ -174,10 +174,10 @@ void Application::update(float dt)
     if (m_pending && !m_job.valid()) {
         m_pending = false;
         m_job = std::async(std::launch::async, [seed = m_wanted, limit = static_cast<int>(sf::Texture::getMaximumSize())] {
-            Result result{generate(seed), {}};
-            const int tile = std::clamp(limit / std::max(result.dungeon.width(), result.dungeon.height()), 8, 32);
-            result.image = bake(result.dungeon, tile);
-            return result;
+            Dungeon dungeon = generate(seed);
+            const int tile = std::clamp(limit / std::max(dungeon.width(), dungeon.height()), 8, 32);
+            Draft draft = prepare(dungeon, dungeon.props, dungeon.lights, tile);
+            return Result{std::move(dungeon), std::move(draft)};
         });
     }
     const bool busy = m_pending || m_job.valid();
@@ -186,13 +186,7 @@ void Application::update(float dt)
 
 void Application::adopt(Result result)
 {
-    const sf::Vector2u size{static_cast<unsigned>(result.image.width), static_cast<unsigned>(result.image.height)};
-    if (!m_texture.resize(size))
-        return;
-    m_texture.update(result.image.rgba.data());
-    m_texture.setSmooth(true);
-    (void)m_texture.generateMipmap(); // only a matter of quality when zoomed out
-    m_tile = static_cast<float>(result.image.tile);
+    m_scene.show(result.draft);
     m_dungeon = std::move(result.dungeon);
     m_panel.show(*m_dungeon);
     recenter();
@@ -206,13 +200,13 @@ sf::FloatRect Application::mapArea() const
 
 float Application::fitZoom() const
 {
-    const sf::Vector2f image(m_texture.getSize()), area = mapArea().size;
+    const sf::Vector2f image = m_scene.size(), area = mapArea().size;
     return image.x > 0.f ? std::min(area.x / image.x, area.y / image.y) : 1.f;
 }
 
 void Application::recenter()
 {
-    m_center = sf::Vector2f(m_texture.getSize()) / 2.f;
+    m_center = m_scene.size() / 2.f;
     m_zoom = fitZoom();
     updateMapView();
 }
@@ -229,7 +223,7 @@ void Application::zoomAt(sf::Vector2i mouse, float factor)
 
 void Application::updateMapView()
 {
-    const sf::Vector2f size(m_texture.getSize());
+    const sf::Vector2f size = m_scene.size();
     m_center.x = std::clamp(m_center.x, 0.f, size.x);
     m_center.y = std::clamp(m_center.y, 0.f, size.y);
     const sf::FloatRect area = mapArea();
@@ -242,13 +236,9 @@ void Application::draw()
 {
     m_window.clear(theme::Background);
     const sf::FloatRect area = mapArea();
-    if (m_dungeon) {
-        m_window.setView(m_mapView);
-        m_window.draw(sf::Sprite(m_texture));
-        m_effects.drawWorld(m_window, *m_dungeon, m_tile);
-    }
+    m_scene.draw(m_window, m_mapView);
     m_window.setView(m_screenView);
-    m_effects.drawScreen(m_window, area);
+    m_scene.drawOverlay(m_window, area);
     if (m_dungeon && m_veil <= 0.f) {
         if (m_names)
             drawLabels();
@@ -271,7 +261,7 @@ void Application::draw()
 void Application::drawLabels()
 {
     for (const Room& room : m_dungeon->rooms) {
-        const sf::Vector2f world = sf::Vector2f{static_cast<float>(room.bounds.x) + static_cast<float>(room.bounds.w) / 2.f, static_cast<float>(room.bounds.y) + static_cast<float>(room.bounds.h) / 2.f} * m_tile;
+        const sf::Vector2f world = sf::Vector2f{static_cast<float>(room.bounds.x) + static_cast<float>(room.bounds.w) / 2.f, static_cast<float>(room.bounds.y) + static_cast<float>(room.bounds.h) / 2.f} * m_scene.tile();
         const sf::Vector2f p(m_window.mapCoordsToPixel(world, m_mapView));
         if (p.x < Panel::Width + 20.f)
             continue;
@@ -290,7 +280,7 @@ void Application::drawTooltip()
 {
     if (m_dragging || !mapArea().contains(sf::Vector2f(m_mouse)))
         return;
-    const sf::Vector2f world = m_window.mapPixelToCoords(m_mouse, m_mapView) / m_tile;
+    const sf::Vector2f world = m_window.mapPixelToCoords(m_mouse, m_mapView) / m_scene.tile();
     const int x = static_cast<int>(std::floor(world.x)), y = static_cast<int>(std::floor(world.y));
     if (!m_dungeon->isFloor(x, y))
         return;

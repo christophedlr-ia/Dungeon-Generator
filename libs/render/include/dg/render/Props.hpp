@@ -1,7 +1,8 @@
 #pragma once
 
-#include "gen/Dungeon.hpp"
-#include "render/Painter.hpp"
+#include "dg/map/Decor.hpp"
+#include "dg/map/Map.hpp"
+#include "dg/render/Painter.hpp"
 
 namespace dg {
 

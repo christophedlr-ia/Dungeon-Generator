@@ -1,145 +1,88 @@
-#include "render/Baker.hpp"
+#include "dg/render/Ground.hpp"
 
-#include "render/Painter.hpp"
-#include "render/Props.hpp"
+#include "Parallel.hpp"
+#include "dg/render/Noise.hpp"
+#include "dg/render/Walls.hpp"
 
-#include <atomic>
+#include <cmath>
 #include <thread>
 
 namespace dg {
 
 namespace {
 
-constexpr Rgb Void{0.030f, 0.026f, 0.042f};
-constexpr int LightDetail = 8; // light samples per cell
-
-// Splits rows among the available cores.
-template <typename F>
-void parallelRows(int rows, F&& work)
-{
-    const unsigned count = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
-    std::atomic<int> next{0};
-    std::vector<std::jthread> threads;
-    for (unsigned i = 0; i < count; ++i)
-        threads.emplace_back([&] {
-            constexpr int Chunk = 16;
-            for (int from = next.fetch_add(Chunk); from < rows; from = next.fetch_add(Chunk))
-                for (int y = from; y < std::min(rows, from + Chunk); ++y)
-                    work(y);
-        });
-}
+// Cells drawn around the region, so that what lies outside has the right
+// effects inside: walls fade over less than two cells.
+constexpr int Margin = 3;
 
 class Baker {
 public:
-    Baker(const Dungeon& dungeon, int tilePixels)
-        : d(dungeon)
+    Baker(const Map& map, int tilePixels, const Rect& cells)
+        : d(map)
+        , walls(map)
+        , region(cells)
         , tile(tilePixels)
         , ft(static_cast<float>(tilePixels))
-        , width(dungeon.width() * tilePixels)
-        , height(dungeon.height() * tilePixels)
         , faceHeight(tilePixels * 7 / 10)
-        , seed(static_cast<std::uint32_t>(dungeon.seed.hash()))
+        , seed(walls.seed())
     {
+        const int x0 = std::max(0, cells.x - Margin), y0 = std::max(0, cells.y - Margin);
+        const int x1 = std::min(map.width(), cells.x + cells.w + Margin), y1 = std::min(map.height(), cells.y + cells.h + Margin);
+        left = x0 * tile, top = y0 * tile;
+        width = (x1 - x0) * tile, height = (y1 - y0) * tile;
+        int last = -1;
+        for (const Room& room : map.rooms)
+            last = std::max(last, room.id);
+        rooms.assign(static_cast<std::size_t>(last + 1), nullptr);
+        for (const Room& room : map.rooms)
+            rooms[static_cast<std::size_t>(room.id)] = &room;
     }
 
-    BakedImage run()
+    GroundImage run()
     {
         buildMask();
         distances();
-        lighting();
-
-        BakedImage image{tile, width, height, {}};
-        image.rgba.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, 255);
-        parallelRows(height, [&](int y) {
-            for (int x = 0; x < width; ++x)
-                store(image, x, y, surface(x, y));
+        GroundImage image{region, tile, region.w * tile, region.h * tile, {}};
+        image.rgba.resize(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4);
+        parallelRows(image.height, [&](int y) {
+            for (int x = 0; x < image.width; ++x) {
+                const int px = x + region.x * tile - left, py = y + region.y * tile - top; // in the baked area
+                const Rgb c = surface(px, py);
+                // Deep rock fades out.
+                const float rock = solid[at(px, py)] ? smoothstep(0.2f, 1.4f, static_cast<float>(toFloor[at(px, py)]) / 3.f / ft) : 0.f;
+                std::uint8_t* p = &image.rgba[(static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) + static_cast<std::size_t>(x)) * 4];
+                const float out[4] = {c.r, c.g, c.b, rock};
+                for (int i = 0; i < 4; ++i)
+                    p[i] = static_cast<std::uint8_t>(std::clamp(out[i], 0.f, 1.f) * 255.f);
+            }
         });
-
-        Painter painter(image.rgba, width, height, tile, Painter::Mode::Blend);
-        // Flat things first, then everything from back to front.
-        std::vector<const Prop*> order;
-        for (const Prop& p : d.props)
-            order.push_back(&p);
-        const auto depth = [](const Prop* p) {
-            const bool flat = p->kind == PropKind::Carpet || p->kind == PropKind::Blood || p->kind == PropKind::RuneCircle;
-            return flat ? -1.f : p->y;
-        };
-        std::stable_sort(order.begin(), order.end(), [&](const Prop* a, const Prop* b) { return depth(a) < depth(b); });
-        for (const Door& door : d.doors)
-            paintDoor(painter, door);
-        for (const Prop* p : order)
-            paintProp(painter, *p);
-
-        parallelRows(height, [&](int y) {
-            for (int x = 0; x < width; ++x)
-                applyLight(image, x, y);
-        });
-        Painter emissive(image.rgba, width, height, tile, Painter::Mode::Add);
-        for (const Prop& p : d.props)
-            paintEmissive(emissive, p);
         return image;
     }
 
 private:
-    const Dungeon& d;
+    const Map& d;
+    const Walls walls;
+    const Rect region;
     const int tile;
     const float ft;
-    const int width, height;
     const int faceHeight;
     const std::uint32_t seed;
+    int left, top, width, height; // baked area, in pixels
+    std::vector<const Room*> rooms; // by id
 
     std::vector<std::uint8_t> solid;
     std::vector<std::uint16_t> toSolid, toFloor; // chamfer distances, 3 units per pixel
     std::vector<std::uint8_t> below;             // pixels down to the floor, 255 when far
-    std::vector<Rgb> light;
-    int lightW = 0, lightH = 0;
 
     std::size_t at(int x, int y) const { return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x); }
 
-    static void store(BakedImage& image, int x, int y, Rgb c)
-    {
-        std::uint8_t* p = &image.rgba[(static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) + static_cast<std::size_t>(x)) * 4];
-        p[0] = static_cast<std::uint8_t>(std::clamp(c.r, 0.f, 1.f) * 255.f);
-        p[1] = static_cast<std::uint8_t>(std::clamp(c.g, 0.f, 1.f) * 255.f);
-        p[2] = static_cast<std::uint8_t>(std::clamp(c.b, 0.f, 1.f) * 255.f);
-    }
-
-    // Bilinear blend of a per-cell value, sampled at cell centres.
-    template <typename F>
-    float blend(float u, float v, F&& value) const
-    {
-        const float fx = std::floor(u - 0.5f), fy = std::floor(v - 0.5f), tx = u - 0.5f - fx, ty = v - 0.5f - fy;
-        const int x = static_cast<int>(fx), y = static_cast<int>(fy);
-        return mix(mix(value(x, y), value(x + 1, y), tx), mix(value(x, y + 1), value(x + 1, y + 1), tx), ty);
-    }
-
-    // Square cells become rounded or ragged walls where the room asks for it.
     void buildMask()
     {
         solid.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 1);
-        parallelRows(height, [&](int py) {
-            const float v = (static_cast<float>(py) + 0.5f) / ft;
-            for (int px = 0; px < width; ++px) {
-                const float u = (static_cast<float>(px) + 0.5f) / ft;
-                const int cx = static_cast<int>(std::floor(u - 0.5f)), cy = static_cast<int>(std::floor(v - 0.5f));
-                int smooth = 0, floors = 0;
-                for (int j = 0; j < 2; ++j)
-                    for (int i = 0; i < 2; ++i)
-                        if (d.isFloor(cx + i, cy + j)) {
-                            ++floors;
-                            smooth = std::max<int>(smooth, d.smoothness[d.index(cx + i, cy + j)]);
-                        }
-                bool rock = floors == 0;
-                if (floors > 0 && floors < 4) {
-                    if (smooth == 0) {
-                        rock = !d.isFloor(px / tile, py / tile);
-                    } else {
-                        const float s = blend(u, v, [&](int x, int y) { return d.isFloor(x, y) ? 0.f : 1.f; });
-                        rock = s + (fbm(u * 2.2f, v * 2.2f, seed, 3) - 0.5f) * (smooth == 2 ? 0.7f : 0.06f) > 0.52f;
-                    }
-                }
-                solid[at(px, py)] = rock;
-            }
+        parallelRows(height, [&](int y) {
+            const float v = (static_cast<float>(y + top) + 0.5f) / ft;
+            for (int x = 0; x < width; ++x)
+                solid[at(x, y)] = walls.solid((static_cast<float>(x + left) + 0.5f) / ft, v);
         });
     }
 
@@ -180,77 +123,12 @@ private:
                 }
     }
 
-    // --- Lighting -------------------------------------------------------------
-
-    // Walls stop the light, except for the surface which receives it.
-    bool visible(float x0, float y0, float x1, float y1) const
-    {
-        const float dx = x1 - x0, dy = y1 - y0, length = std::hypot(dx, dy);
-        const float step = 0.2f;
-        for (float t = step; t < length - 0.75f; t += step) {
-            const int px = static_cast<int>((x0 + dx * t / length) * ft), py = static_cast<int>((y0 + dy * t / length) * ft);
-            if (px < 0 || py < 0 || px >= width || py >= height || solid[at(px, py)])
-                return false;
-        }
-        return true;
-    }
-
-    void lighting()
-    {
-        lightW = d.width() * LightDetail;
-        lightH = d.height() * LightDetail;
-        light.assign(static_cast<std::size_t>(lightW) * static_cast<std::size_t>(lightH), Rgb{0.23f, 0.24f, 0.34f});
-        parallelRows(lightH, [&](int ly) {
-            const float y = (static_cast<float>(ly) + 0.5f) / LightDetail;
-            for (const Light& l : d.lights) {
-                // The flame hangs on a wall: the rays start from the floor in front of it.
-                const float sy = d.isFloor(static_cast<int>(l.x), static_cast<int>(l.y)) ? l.y : std::floor(l.y) + 1.1f;
-                if (std::abs(y - sy) >= l.radius)
-                    continue;
-                const int from = std::max(0, static_cast<int>((l.x - l.radius) * LightDetail)), to = std::min(lightW - 1, static_cast<int>((l.x + l.radius) * LightDetail));
-                for (int lx = from; lx <= to; ++lx) {
-                    const float x = (static_cast<float>(lx) + 0.5f) / LightDetail;
-                    const float dist = std::hypot(x - l.x, y - sy) / l.radius;
-                    if (dist >= 1.f || !visible(l.x, sy, x, y))
-                        continue;
-                    const float k = (1.f - dist) * (1.f - dist) * 1.25f;
-                    Rgb& out = light[static_cast<std::size_t>(ly) * static_cast<std::size_t>(lightW) + static_cast<std::size_t>(lx)];
-                    out = out + Rgb{l.r, l.g, l.b} * k;
-                }
-            }
-        });
-    }
-
-    Rgb lightAt(int px, int py) const
-    {
-        const float u = (static_cast<float>(px) + 0.5f) / ft * LightDetail - 0.5f, v = (static_cast<float>(py) + 0.5f) / ft * LightDetail - 0.5f;
-        const int x = std::clamp(static_cast<int>(u), 0, lightW - 2), y = std::clamp(static_cast<int>(v), 0, lightH - 2);
-        const float tx = std::clamp(u - static_cast<float>(x), 0.f, 1.f), ty = std::clamp(v - static_cast<float>(y), 0.f, 1.f);
-        const auto get = [&](int i, int j) { return light[static_cast<std::size_t>(j) * static_cast<std::size_t>(lightW) + static_cast<std::size_t>(i)]; };
-        return mix(mix(get(x, y), get(x + 1, y), tx), mix(get(x, y + 1), get(x + 1, y + 1), tx), ty);
-    }
-
-    void applyLight(BakedImage& image, int px, int py) const
-    {
-        const std::uint8_t* p = &image.rgba[at(px, py) * 4];
-        const Rgb albedo{static_cast<float>(p[0]) / 255.f, static_cast<float>(p[1]) / 255.f, static_cast<float>(p[2]) / 255.f};
-        // Deep rock keeps its own colour.
-        const float inRock = solid[at(px, py)] ? smoothstep(0.2f, 1.4f, static_cast<float>(toFloor[at(px, py)]) / 3.f / ft) : 0.f;
-        // Walls get the light of the floor at their foot.
-        const int under = below[at(px, py)];
-        const int foot = solid[at(px, py)] && under <= tile ? std::min(height - 1, py + under + tile / 8) : py;
-        Rgb c = mix(albedo * lightAt(px, foot), Void, inRock);
-        // Soft shoulder rather than clipping next to the flames.
-        const auto tone = [](float v) { return v < 0.7f ? v : 0.7f + 0.3f * (1.f - std::exp(-(v - 0.7f) / 0.3f)); };
-        store(image, px, py, {tone(c.r), tone(c.g), tone(c.b)});
-    }
-
     // --- Surfaces -------------------------------------------------------------
 
     Rgb surface(int px, int py) const
     {
         const std::size_t i = at(px, py);
-        const float u = (static_cast<float>(px) + 0.5f) / ft, v = (static_cast<float>(py) + 0.5f) / ft;
+        const float u = (static_cast<float>(px + left) + 0.5f) / ft, v = (static_cast<float>(py + top) + 0.5f) / ft;
         if (!solid[i])
             return floor(u, v, static_cast<float>(toSolid[i]) / 3.f / ft);
         const float away = static_cast<float>(toFloor[i]) / 3.f / ft;
@@ -282,7 +160,7 @@ private:
                 }
         }
         const int roomId = d.roomAt(cx, cy);
-        const Room* room = roomId >= 0 ? &d.rooms[static_cast<std::size_t>(roomId)] : nullptr;
+        const Room* room = roomId >= 0 ? rooms[static_cast<std::size_t>(roomId)] : nullptr;
         const bool natural = d.inside(cx, cy) && d.smoothness[d.index(cx, cy)] == 2;
 
         const float grime = fbm(u * 0.55f, v * 0.55f, seed + 5, 4), fine = fbm(u * 6.f, v * 6.f, seed + 6, 2);
@@ -302,7 +180,7 @@ private:
         const float moss = smoothstep(0.60f, 0.75f, fbm(u * 0.8f + 40.f, v * 0.8f, seed + 12, 3));
         c = mix(c, Rgb{0.20f, 0.27f, 0.13f} * (0.6f + 0.8f * fine), moss * 0.6f);
 
-        const float wet = blend(u, v, [&](int x, int y) { return d.inside(x, y) && d.water[d.index(x, y)] ? 1.f : 0.f; }) + (fine - 0.5f) * 0.12f;
+        const float wet = bilinear(u, v, [&](int x, int y) { return d.inside(x, y) && d.water[d.index(x, y)] ? 1.f : 0.f; }) + (fine - 0.5f) * 0.12f;
         if (wet > 0.35f) {
             const float depth = smoothstep(0.42f, 0.9f, wet);
             const float ripple = std::abs(fbm(u * 1.8f, v * 2.6f, seed + 21, 3) - 0.5f);
@@ -416,9 +294,16 @@ private:
 
 } // namespace
 
-BakedImage bake(const Dungeon& dungeon, int tile)
+GroundImage bakeGround(const Map& map, int tile, const Rect& cells)
 {
-    return Baker(dungeon, tile).run();
+    const int x0 = std::clamp(cells.x, 0, map.width()), y0 = std::clamp(cells.y, 0, map.height());
+    const int x1 = std::clamp(cells.x + cells.w, x0, map.width()), y1 = std::clamp(cells.y + cells.h, y0, map.height());
+    return Baker(map, tile, {x0, y0, x1 - x0, y1 - y0}).run();
+}
+
+GroundImage bakeGround(const Map& map, int tile)
+{
+    return bakeGround(map, tile, {0, 0, map.width(), map.height()});
 }
 
 } // namespace dg

@@ -1,4 +1,4 @@
-#include "render/Props.hpp"
+#include "dg/render/Props.hpp"
 
 #include <cmath>
 

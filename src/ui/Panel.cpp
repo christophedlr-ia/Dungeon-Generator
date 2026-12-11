@@ -1,6 +1,6 @@
 #include "ui/Panel.hpp"
 
-#include "render/Noise.hpp"
+#include "dg/render/Noise.hpp"
 
 #include <algorithm>
 #include <set>

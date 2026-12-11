@@ -1,6 +1,6 @@
-#include "render/Effects.hpp"
+#include "dg/scene/Effects.hpp"
 
-#include "render/Noise.hpp"
+#include "dg/render/Noise.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -62,13 +62,12 @@ void Effects::update(float dt)
     m_time += dt;
 }
 
-void Effects::drawWorld(sf::RenderTarget& target, const Dungeon& dungeon, float tile) const
+void Effects::drawWorld(sf::RenderTarget& target, const std::map<int, Light>& lights, sf::Vector2f mapSize, float tile) const
 {
     sf::VertexArray flames(sf::PrimitiveType::Triangles);
     const auto color = [](const Light& l, float k) { return sf::Color(byte(l.r * k), byte(l.g * k), byte(l.b * k)); };
-    int index = 0;
-    for (const Light& l : dungeon.lights) {
-        const float phase = static_cast<float>(++index) * 1.7f;
+    for (const auto& [id, l] : lights) {
+        const float phase = static_cast<float>(id + 1) * 1.7f;
         const float flicker = 0.75f + 0.25f * std::sin(m_time * 9.f + phase) * std::sin(m_time * 5.3f + phase * 2.f);
         const sf::Vector2f p{l.x * tile, l.y * tile};
         if (l.kind == LightKind::Glow) {
@@ -92,8 +91,8 @@ void Effects::drawWorld(sf::RenderTarget& target, const Dungeon& dungeon, float 
     target.draw(flames, states);
 
     // Two layers of mist drifting apart.
-    // Two dungeons wide: its border stays out of sight.
-    const sf::Vector2f size = sf::Vector2f{static_cast<float>(dungeon.width()), static_cast<float>(dungeon.height())} * (2.f * tile);
+    // Two maps wide: its border stays out of sight.
+    const sf::Vector2f size = mapSize * 2.f;
     for (const float layer : {1.f, -1.6f}) {
         sf::RectangleShape mist(size);
         const float s = 0.22f * std::abs(layer);

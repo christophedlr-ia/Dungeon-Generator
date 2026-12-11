@@ -45,6 +45,8 @@ set(DG_ALGO_TESTS ON CACHE BOOL "Build the tests of dungeon-algo")
 add_subdirectory(libs/algo)
 set(DG_MAP_TESTS ON CACHE BOOL "Build the tests of dungeon-map")
 add_subdirectory(libs/map)
+set(DG_RENDER_TESTS ON CACHE BOOL "Build the tests of dungeon-render")
+add_subdirectory(libs/render)
 
 # --- Generation library (no SFML dependency) ----------------------------------
 file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
@@ -61,7 +63,7 @@ file(GLOB_RECURSE DG_SOURCES CONFIGURE_DEPENDS
 list(FILTER DG_SOURCES EXCLUDE REGEX "/src/gen/")
 
 add_executable(dungeon-generator ${DG_SOURCES})
-target_link_libraries(dungeon-generator PRIVATE dungeon-gen SFML::Graphics Threads::Threads)
+target_link_libraries(dungeon-generator PRIVATE dungeon-gen dg::scene SFML::Graphics Threads::Threads)
 target_compile_options(dungeon-generator PRIVATE ${DG_WARNINGS})
 target_compile_definitions(dungeon-generator PRIVATE
     DG_SOURCE_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")

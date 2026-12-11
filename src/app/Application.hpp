@@ -1,8 +1,7 @@
 #pragma once
 
+#include "dg/scene/Scene.hpp"
 #include "gen/Generator.hpp"
-#include "render/Baker.hpp"
-#include "render/Effects.hpp"
 #include "ui/Panel.hpp"
 #include "ui/Theme.hpp"
 
@@ -23,23 +22,21 @@ public:
 private:
     struct Result {
         Dungeon dungeon;
-        BakedImage image;
+        Draft draft;
     };
 
     Fonts m_fonts;
     sf::RenderWindow m_window;
     Panel m_panel;
-    Effects m_effects;
+    Scene m_scene;
 
     Seed m_wanted;                 // latest request
     bool m_pending = false;        // m_wanted is not being worked on yet
     std::future<Result> m_job;
     std::optional<Dungeon> m_dungeon;
-    sf::Texture m_texture;
-    float m_tile = 32.f;
 
     sf::View m_screenView, m_mapView;
-    float m_zoom = 1.f;            // screen pixels per image pixel
+    float m_zoom = 1.f;            // screen pixels per map pixel
     sf::Vector2f m_center;
     bool m_dragging = false;
     bool m_names = false;

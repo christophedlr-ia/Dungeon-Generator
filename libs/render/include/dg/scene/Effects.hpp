@@ -1,21 +1,22 @@
 #pragma once
 
-#include "gen/Dungeon.hpp"
+#include "dg/map/Decor.hpp"
 
 #include <SFML/Graphics.hpp>
 
+#include <map>
 #include <vector>
 
 namespace dg {
 
-// Everything that moves above the baked dungeon: flames, mist, embers.
+// Everything that moves above the map: flames, mist, embers.
 class Effects {
 public:
     Effects();
 
     void update(float dt);
-    // In dungeon pixels, within the map view.
-    void drawWorld(sf::RenderTarget& target, const Dungeon& dungeon, float tile) const;
+    // In map pixels, within the map view.
+    void drawWorld(sf::RenderTarget& target, const std::map<int, Light>& lights, sf::Vector2f mapSize, float tile) const;
     // In screen pixels, over the map area.
     void drawScreen(sf::RenderTarget& target, const sf::FloatRect& area) const;
 

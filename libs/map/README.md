@@ -7,6 +7,7 @@ Bibliothèque C++20, qui dépend de [`dungeon-core`](../core) et de
 | En-tête | Contenu |
 |---|---|
 | `dg/map/Map.hpp` | `Map` : cases, salles, couloirs et portes |
+| `dg/map/Decor.hpp` | `Prop`, `Light` : mobilier et lumières, pour les éditeurs et le rendu |
 | `dg/map/Layer.hpp` | `Layer`, `Entity` : ce qu'un éditeur pose sur la carte |
 | `dg/map/MapFile.hpp` | lecture et écriture des fichiers |
 | `dg/map/Anomaly.hpp` | recherche des anomalies d'une couche |
