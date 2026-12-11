@@ -51,17 +51,17 @@ std::vector<Point> findPath(const Dungeon& d, const Room& from, const Room& to, 
         queue.pop();
         if (cost > best[static_cast<std::size_t>(s)])
             continue;
-        const Point p{(s / 4) % d.width, (s / 4) / d.width};
+        const Point p{(s / 4) % d.width(), (s / 4) / d.width()};
         if (p == to.center) {
             std::vector<Point> path;
             for (int cur = s; cur >= 0; cur = parent[static_cast<std::size_t>(cur)])
-                path.push_back({(cur / 4) % d.width, (cur / 4) / d.width});
+                path.push_back({(cur / 4) % d.width(), (cur / 4) / d.width()});
             std::reverse(path.begin(), path.end());
             return path;
         }
         for (int dir = 0; dir < 4; ++dir) {
             const Point n{p.x + Directions[dir].x, p.y + Directions[dir].y};
-            if (n.x < 3 || n.y < 3 || n.x >= d.width - 3 || n.y >= d.height - 3)
+            if (n.x < 3 || n.y < 3 || n.x >= d.width() - 3 || n.y >= d.height() - 3)
                 continue;
             const int total = cost + cellCost(n.x, n.y) + (dir == s % 4 ? 0 : turnCost);
             const int ns = state(n, dir);
@@ -141,8 +141,8 @@ void joinMaze(Dungeon& d)
         return;
     flood(d.rooms.front().center);
 
-    for (int y = 0; y < d.height; ++y)
-        for (int x = 0; x < d.width; ++x) {
+    for (int y = 0; y < d.height(); ++y)
+        for (int x = 0; x < d.width(); ++x) {
             if (!d.isFloor(x, y) || reached[d.index(x, y)])
                 continue;
             // Shortest way through the rock to something already reached.
@@ -162,7 +162,7 @@ void joinMaze(Dungeon& d)
                 }
                 for (const Point dir : Directions) {
                     const Point n{p.x + dir.x, p.y + dir.y};
-                    if (n.x < 3 || n.y < 3 || n.x >= d.width - 3 || n.y >= d.height - 3 || parent[d.index(n.x, n.y)] >= 0)
+                    if (n.x < 3 || n.y < 3 || n.x >= d.width() - 3 || n.y >= d.height() - 3 || parent[d.index(n.x, n.y)] >= 0)
                         continue;
                     parent[d.index(n.x, n.y)] = static_cast<int>(d.index(p.x, p.y));
                     queue.push_back(n);

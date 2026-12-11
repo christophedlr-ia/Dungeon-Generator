@@ -1,5 +1,5 @@
 // Checks, over many seeds, what every dungeon must guarantee.
-#include "gen/Export.hpp"
+#include "dg/map/MapFile.hpp"
 #include "gen/Generator.hpp"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ bool connected(const Dungeon& d)
         return false;
     std::vector<bool> seen(d.cells.size(), false);
     const int first = static_cast<int>(start - d.cells.begin());
-    std::vector<Point> queue{{first % d.width, first / d.width}};
+    std::vector<Point> queue{{first % d.width(), first / d.width()}};
     seen[static_cast<std::size_t>(first)] = true;
     for (std::size_t i = 0; i < queue.size(); ++i)
         for (const Point dir : Directions) {
@@ -48,6 +48,13 @@ bool sameDecor(const Dungeon& a, const Dungeon& b)
         [](const Prop& p, const Prop& q) { return p.kind == q.kind && p.x == q.x && p.y == q.y && p.size == q.size && p.angle == q.angle && p.variant == q.variant; })
         && std::equal(a.lights.begin(), a.lights.end(), b.lights.begin(), b.lights.end(),
             [](const Light& p, const Light& q) { return p.x == q.x && p.y == q.y && p.radius == q.radius; });
+}
+
+bool readsBack(const Dungeon& d)
+{
+    const std::string json = toJson(d);
+    const Map m = parseMap(json).map;
+    return toJson(m) == json && m.cells == d.cells && m.roomIds == d.roomIds && m.smoothness == d.smoothness && m.water == d.water;
 }
 
 } // namespace
@@ -71,6 +78,8 @@ int main(int argc, char* argv[])
                 const std::string code = seed.code();
                 const Dungeon d = generate(seed), e = generate(Seed::parse(code, {}));
                 check(d.ascii() == e.ascii() && d.name == e.name && sameDecor(d, e) && (i >= 5 || toJson(d) == toJson(e)), code, "the code must rebuild the same dungeon");
+                if (i < 5)
+                    check(readsBack(d), code, "the exported map must read back");
                 check(d.rooms.size() >= 4, code, "too few rooms");
                 check(connected(d), code, "every floor cell must be reachable");
                 const auto roleCount = [&](Role r) { return std::count_if(d.rooms.begin(), d.rooms.end(), [&](const Room& room) { return room.role == r; }); };

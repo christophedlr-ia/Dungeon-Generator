@@ -323,8 +323,8 @@ private:
     void corridors()
     {
         std::vector<Point> placed;
-        for (int y = 1; y < d.height - 1; ++y)
-            for (int x = 1; x < d.width - 1; ++x) {
+        for (int y = 1; y < d.height() - 1; ++y)
+            for (int x = 1; x < d.width() - 1; ++x) {
                 const Point p{x, y};
                 if (d.at(x, y) != Cell::Corridor || d.isFloor(x, y - 1) || d.smoothness[d.index(x, y)] != 0)
                     continue;
@@ -342,8 +342,8 @@ private:
     // Small details all over the place.
     void clutter()
     {
-        for (int y = 1; y < d.height - 1; ++y)
-            for (int x = 1; x < d.width - 1; ++x) {
+        for (int y = 1; y < d.height() - 1; ++y)
+            for (int x = 1; x < d.width() - 1; ++x) {
                 const Point p{x, y};
                 if (!d.isFloor(x, y) || d.water[d.index(x, y)])
                     continue;

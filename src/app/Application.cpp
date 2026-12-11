@@ -1,6 +1,6 @@
 #include "app/Application.hpp"
 
-#include "gen/Export.hpp"
+#include "dg/map/MapFile.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -175,7 +175,7 @@ void Application::update(float dt)
         m_pending = false;
         m_job = std::async(std::launch::async, [seed = m_wanted, limit = static_cast<int>(sf::Texture::getMaximumSize())] {
             Result result{generate(seed), {}};
-            const int tile = std::clamp(limit / std::max(result.dungeon.width, result.dungeon.height), 8, 32);
+            const int tile = std::clamp(limit / std::max(result.dungeon.width(), result.dungeon.height()), 8, 32);
             result.image = bake(result.dungeon, tile);
             return result;
         });

@@ -12,13 +12,9 @@ Dungeon generate(const Seed& seed)
     Dungeon d;
     d.seed = seed;
     const Point size = sizes[static_cast<int>(seed.size)];
-    d.width = size.x;
-    d.height = size.y;
-    const std::size_t count = static_cast<std::size_t>(d.width * d.height);
-    d.cells.assign(count, Cell::Rock);
-    d.roomIds.assign(count, -1);
-    d.smoothness.assign(count, 0);
-    d.water.assign(count, 0);
+    d.author = {"Dungeon-Generator", DG_VERSION};
+    d.origin = {seed.code(), id(seed.algorithm), id(seed.size), seed.text};
+    d.resize(size.x, size.y);
 
     Rng layout(hash, "layout"), loops(hash, "loops"), corridors(hash, "corridors"), doors(hash, "doors"),
         roles(hash, "roles"), furniture(hash, "furniture"), name(hash, "name");
@@ -48,6 +44,10 @@ Dungeon generate(const Seed& seed)
     assignRoles(d, roles);
     furnish(d, furniture);
     d.name = dungeonName(seed.algorithm, name);
+    for (std::size_t i = 0; i < d.corridors.size(); ++i)
+        d.corridors[i].id = static_cast<int>(i);
+    for (std::size_t i = 0; i < d.doors.size(); ++i)
+        d.doors[i].id = static_cast<int>(i);
     return d;
 }
 

@@ -35,8 +35,8 @@ public:
         : d(dungeon)
         , tile(tilePixels)
         , ft(static_cast<float>(tilePixels))
-        , width(dungeon.width * tilePixels)
-        , height(dungeon.height * tilePixels)
+        , width(dungeon.width() * tilePixels)
+        , height(dungeon.height() * tilePixels)
         , faceHeight(tilePixels * 7 / 10)
         , seed(static_cast<std::uint32_t>(dungeon.seed.hash()))
     {
@@ -197,8 +197,8 @@ private:
 
     void lighting()
     {
-        lightW = d.width * LightDetail;
-        lightH = d.height * LightDetail;
+        lightW = d.width() * LightDetail;
+        lightH = d.height() * LightDetail;
         light.assign(static_cast<std::size_t>(lightW) * static_cast<std::size_t>(lightH), Rgb{0.23f, 0.24f, 0.34f});
         parallelRows(lightH, [&](int ly) {
             const float y = (static_cast<float>(ly) + 0.5f) / LightDetail;

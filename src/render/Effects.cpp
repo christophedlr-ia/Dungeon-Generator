@@ -93,7 +93,7 @@ void Effects::drawWorld(sf::RenderTarget& target, const Dungeon& dungeon, float 
 
     // Two layers of mist drifting apart.
     // Two dungeons wide: its border stays out of sight.
-    const sf::Vector2f size = sf::Vector2f{static_cast<float>(dungeon.width), static_cast<float>(dungeon.height)} * (2.f * tile);
+    const sf::Vector2f size = sf::Vector2f{static_cast<float>(dungeon.width()), static_cast<float>(dungeon.height())} * (2.f * tile);
     for (const float layer : {1.f, -1.6f}) {
         sf::RectangleShape mist(size);
         const float s = 0.22f * std::abs(layer);

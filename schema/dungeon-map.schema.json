@@ -76,6 +76,11 @@
               "description": "Id of the room each cell belongs to, -1 outside rooms: rooms[y][x].",
               "type": "array",
               "items": {"type": "array", "items": {"type": "integer", "minimum": -1}}
+            },
+            "smoothness": {
+              "description": "How the walls around each cell should look, one character per cell: 0 square, 1 rounded, 2 natural cave.",
+              "type": "array",
+              "items": {"type": "string", "pattern": "^[012]*$"}
             }
           }
         },
@@ -86,6 +91,8 @@
             "required": ["id", "role", "label", "shape", "bounds", "center", "area"],
             "properties": {
               "id": {"$ref": "#/$defs/id"},
+              "key": {"description": "Identifier chosen by the user.", "type": "string"},
+              "name": {"description": "Name chosen by the user.", "type": "string"},
               "role": {"type": "string"},
               "label": {"description": "French name of the role.", "type": "string"},
               "shape": {"type": "string"},
@@ -139,7 +146,9 @@
       "type": "object",
       "required": ["id", "type", "x", "y"],
       "properties": {
-        "id": {"description": "Unique among the entities of the same layer.", "type": ["integer", "string"]},
+        "id": {"description": "Unique among the entities of the same layer, fixed, and never used again after a removal.", "$ref": "#/$defs/id"},
+        "key": {"description": "Identifier chosen by the user.", "type": "string"},
+        "name": {"description": "Name chosen by the user.", "type": "string"},
         "type": {"type": "string"},
         "x": {"description": "Centre, in cells.", "type": "number"},
         "y": {"type": "number"},
@@ -147,6 +156,12 @@
         "room": {"description": "Id of its room, null outside rooms.", "type": ["integer", "null"]},
         "solid": {"description": "Whether it should stop the characters.", "type": "boolean"},
         "size": {"type": "number"},
+        "source": {
+          "description": "Entity of another layer which this one comes from, such as the torch of a light. It may have vanished.",
+          "type": "object",
+          "required": ["layer", "id"],
+          "properties": {"layer": {"type": "string"}, "id": {"$ref": "#/$defs/id"}}
+        },
         "rotation": {"description": "Degrees, clockwise.", "type": "number"},
         "properties": {"description": "Whatever is specific to this type of entity.", "type": "object"}
       }
@@ -158,12 +173,13 @@
       "additionalProperties": {"type": "object"}
     },
     "layer": {
-      "description": "What one generator adds. It refers to the base only, never to another layer.",
+      "description": "What one generator adds. It may point at another layer through the 'source' of its entities, but must do without it.",
       "type": "object",
       "required": ["generator"],
       "properties": {
         "generator": {"$ref": "#/$defs/generator"},
         "seed": {"description": "Seed of this generator, if it has one.", "type": "string"},
+        "nextId": {"description": "Id of the next entity.", "$ref": "#/$defs/id"},
         "entities": {"type": "array", "items": {"$ref": "#/$defs/entity"}},
         "annotations": {
           "type": "object",

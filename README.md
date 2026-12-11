@@ -58,6 +58,16 @@ portes), sans le mobilier ni les lumières. L'export fonctionne aussi sans fenê
 Le format est décrit dans le [wiki](https://github.com/christophedlr-ia/Dungeon-Generator/wiki/Format-JSON)
 et par un [schéma JSON](schema/dungeon-map.schema.json).
 
+## Bibliothèques
+
+Le socle commun aux éditeurs à venir vit dans `libs/`. Chaque bibliothèque se compile et se
+teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
+
+| Bibliothèque | Rôle |
+|---|---|
+| [`core`](libs/core) | points, grilles, tirages aléatoires |
+| [`map`](libs/map) | carte, format JSON, couches, anomalies |
+
 ## Commandes
 
 | Action | Commande |

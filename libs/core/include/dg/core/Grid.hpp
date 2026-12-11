@@ -35,6 +35,8 @@ public:
     // Unchecked: the cell must lie inside.
     T& operator[](Point p) { return m_values[index(p.x, p.y)]; }
     const T& operator[](Point p) const { return m_values[index(p.x, p.y)]; }
+    T& operator[](std::size_t i) { return m_values[i]; }
+    const T& operator[](std::size_t i) const { return m_values[i]; }
 
     // Checked: the cells around the grid read as `outside`, and writing there
     // does nothing.
