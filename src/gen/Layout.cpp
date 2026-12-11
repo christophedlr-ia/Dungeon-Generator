@@ -14,11 +14,6 @@ namespace {
 
 constexpr int Border = 3; // rock kept around the map
 
-int distance2(Point a, Point b)
-{
-    return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
-}
-
 void addRoom(Dungeon& d, std::vector<Point> cells, Shape shape)
 {
     Room room;
@@ -70,8 +65,8 @@ void buildRoom(Dungeon& d, const Rect& box, Shape shape, Rng& rng)
 {
     const Mask mask = buildShape(shape, box.w, box.h, rng);
     std::vector<Point> cells;
-    for (int y = 0; y < mask.h; ++y)
-        for (int x = 0; x < mask.w; ++x)
+    for (int y = 0; y < mask.height(); ++y)
+        for (int x = 0; x < mask.width(); ++x)
             if (mask.at(x, y))
                 cells.push_back({box.x + x, box.y + y});
     addRoom(d, std::move(cells), shape);
@@ -277,8 +272,9 @@ std::vector<Link> layoutCavern(Dungeon& d, Rng& rng)
             noise.set(x, y, allowed.at(x, y) && rng.chance(50));
     for (int i = 0; i < 5; ++i) {
         smoothCave(noise);
-        for (std::size_t c = 0; c < noise.cells.size(); ++c)
-            noise.cells[c] = noise.cells[c] && allowed.cells[c];
+        for (int y = 0; y < d.height; ++y)
+            for (int x = 0; x < d.width; ++x)
+                noise.set(x, y, noise.at(x, y) && allowed.at(x, y));
     }
     for (auto& cave : components(noise))
         if (cave.size() >= 26)

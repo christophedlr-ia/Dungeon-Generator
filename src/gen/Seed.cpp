@@ -1,6 +1,6 @@
 #include "gen/Seed.hpp"
 
-#include "core/Rng.hpp"
+#include "dg/core/Rng.hpp"
 
 #include <chrono>
 #include <random>

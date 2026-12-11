@@ -8,9 +8,9 @@ namespace dg {
 std::vector<std::vector<Point>> components(const Mask& mask)
 {
     std::vector<std::vector<Point>> out;
-    Mask seen(mask.w, mask.h);
-    for (int y = 0; y < mask.h; ++y) {
-        for (int x = 0; x < mask.w; ++x) {
+    Mask seen(mask.width(), mask.height());
+    for (int y = 0; y < mask.height(); ++y) {
+        for (int x = 0; x < mask.width(); ++x) {
             if (!mask.at(x, y) || seen.at(x, y))
                 continue;
             std::vector<Point> cells{{x, y}};
@@ -34,8 +34,8 @@ std::vector<std::vector<Point>> components(const Mask& mask)
 void smoothCave(Mask& mask)
 {
     const Mask old = mask;
-    for (int y = 0; y < mask.h; ++y) {
-        for (int x = 0; x < mask.w; ++x) {
+    for (int y = 0; y < mask.height(); ++y) {
+        for (int x = 0; x < mask.width(); ++x) {
             int floors = 0;
             for (int dy = -1; dy <= 1; ++dy)
                 for (int dx = -1; dx <= 1; ++dx)

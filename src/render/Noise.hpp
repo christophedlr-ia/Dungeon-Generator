@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/Rng.hpp"
+#include "dg/core/Rng.hpp"
 
 #include <algorithm>
 #include <cmath>

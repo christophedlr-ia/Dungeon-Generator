@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dg/core/Geometry.hpp"
 #include "gen/Seed.hpp"
 
 #include <cstdint>
@@ -8,23 +9,12 @@
 
 namespace dg {
 
-struct Point {
-    int x = 0, y = 0;
-    bool operator==(const Point&) const = default;
-};
-
-constexpr Point Directions[4] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
-
 enum class Cell : std::uint8_t { Rock, Room, Corridor };
 
 enum class Shape { Rectangle, Octagon, Ellipse, Diamond, Cross, Corner, Tee, Ring, Composite, Cave, Polygon, Ragged };
 constexpr int ShapeCount = 12;
 
 enum class Role { Entrance, Boss, Treasure, Hall, Crypt, Library, Ritual, Ossuary, Flooded, Guard, Grotto };
-
-struct Rect {
-    int x = 0, y = 0, w = 0, h = 0;
-};
 
 struct Room {
     int id = 0;

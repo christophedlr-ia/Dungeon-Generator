@@ -37,11 +37,17 @@ else()
     set(DG_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()
 
+# --- Shared libraries ---------------------------------------------------------
+enable_testing()
+set(DG_CORE_TESTS ON CACHE BOOL "Build the tests of dungeon-core")
+add_subdirectory(libs/core)
+
 # --- Generation library (no SFML dependency) ----------------------------------
 file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/gen/*.cpp ${CMAKE_SOURCE_DIR}/src/gen/*.hpp)
 add_library(dungeon-gen STATIC ${DG_GEN_SOURCES})
 target_include_directories(dungeon-gen PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(dungeon-gen PUBLIC dg::core)
 target_compile_options(dungeon-gen PRIVATE ${DG_WARNINGS})
 target_compile_definitions(dungeon-gen PRIVATE DG_VERSION="${PROJECT_VERSION}")
 
@@ -63,7 +69,6 @@ add_custom_command(TARGET dungeon-generator POST_BUILD
     COMMENT "Copying assets")
 
 # --- Tests --------------------------------------------------------------------
-enable_testing()
 add_executable(generator-test tests/generator_test.cpp)
 target_link_libraries(generator-test PRIVATE dungeon-gen)
 target_compile_options(generator-test PRIVATE ${DG_WARNINGS})
