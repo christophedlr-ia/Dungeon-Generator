@@ -125,6 +125,15 @@ rangées côte à côte (`Dungeon-Core`, `Dungeon-Map`…) :
 cmake -S . -B build -DDG_LIBS_DIR=..
 ```
 
+Les versions utilisées et la façon de faire évoluer une bibliothèque sont décrites dans le
+[wiki](https://github.com/christophedlr-ia/Dungeon-Generator/wiki/Bibliotheques). Un dossier
+`build` configuré quand elles étaient encore dans `libs/` est à recréer.
+
+## Autres éditeurs
+
+[Dungeon-Furniture](https://github.com/christophedlr-ia/Dungeon-Furniture) meuble et décore les
+donjons exportés, dans leur couche `furniture`, sans toucher à leur structure.
+
 ## Commandes
 
 | Action | Commande |
