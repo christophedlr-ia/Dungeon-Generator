@@ -41,9 +41,11 @@ endif()
 # Each in its own repository, tested there: see cmake/DungeonLibs.cmake to use
 # local checkouts instead (-DDG_LIBS_DIR=..).
 include(cmake/DungeonLibs.cmake)
-foreach(lib Core Algo Map Render UI)
-    dg_use_library(${lib} v0.1.0)
-endforeach()
+dg_use_library(Core v0.1.0)
+dg_use_library(Algo v0.2.0)
+dg_use_library(Map v0.2.0)
+dg_use_library(Render v0.2.0)
+dg_use_library(UI v0.2.0)
 enable_testing()
 
 # --- Generation library (no SFML dependency) ----------------------------------

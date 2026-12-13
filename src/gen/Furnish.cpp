@@ -59,6 +59,9 @@ private:
 
     void prop(PropKind kind, float x, float y, float size = 1.f, float angle = 0.f)
     {
+        // A table covers its cell and the next one, and is drawn on both.
+        if (kind == PropKind::Table)
+            x += 0.5f;
         d.props.push_back({kind, x, y, size, angle, static_cast<std::uint32_t>(rng.next() >> 32)});
     }
 
