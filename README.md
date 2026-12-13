@@ -89,7 +89,7 @@ retouches s'annulent (`Ctrl+Z`) ; seules les cases touchées sont redessinées e
 
 Les murs ne sont pas enregistrés à part : un mur est une case de roche qui touche un sol. Bâtir un
 mur, c'est donc rendre un sol à la roche, et en retirer un, c'est en faire un sol ; murs et sols ne
-peuvent ainsi jamais se contredire. Voir [`libs/map`](libs/map#murs).
+peuvent ainsi jamais se contredire. Voir [`dungeon-map`](https://github.com/christophedlr-ia/Dungeon-Map#murs).
 
 ## Export JSON
 
@@ -107,16 +107,32 @@ et par un [schéma JSON](schema/dungeon-map.schema.json).
 
 ## Bibliothèques
 
-Le socle commun aux éditeurs à venir vit dans `libs/`. Chaque bibliothèque se compile et se
-teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
+Le socle commun aux éditeurs de donjons est réparti en bibliothèques, chacune dans son dépôt, où
+elle se compile et se teste seule. CMake les télécharge à une version fixe.
 
 | Bibliothèque | Rôle |
 |---|---|
-| [`core`](libs/core) | points, grilles, tirages aléatoires |
-| [`algo`](libs/algo) | algorithmes de génération, utilisables hors des donjons |
-| [`map`](libs/map) | carte, format JSON, couches, retouches de la structure, anomalies |
-| [`render`](libs/render) | affichage de la carte |
-| [`ui`](libs/ui) | fenêtre, menu, barre d'outils, tracé à la souris, base commune des éditeurs |
+| [`dungeon-core`](https://github.com/christophedlr-ia/Dungeon-Core) | points, grilles, tirages aléatoires |
+| [`dungeon-algo`](https://github.com/christophedlr-ia/Dungeon-Algo) | algorithmes de génération, utilisables hors des donjons |
+| [`dungeon-map`](https://github.com/christophedlr-ia/Dungeon-Map) | carte, format JSON, couches, retouches de la structure, anomalies |
+| [`dungeon-render`](https://github.com/christophedlr-ia/Dungeon-Render) | affichage de la carte |
+| [`dungeon-ui`](https://github.com/christophedlr-ia/Dungeon-UI) | fenêtre, menu, barre d'outils, tracé à la souris, base commune des éditeurs |
+
+Pour travailler sur leurs sources en même temps, il suffit de donner le dossier où elles sont
+rangées côte à côte (`Dungeon-Core`, `Dungeon-Map`…) :
+
+```sh
+cmake -S . -B build -DDG_LIBS_DIR=..
+```
+
+Les versions utilisées et la façon de faire évoluer une bibliothèque sont décrites dans le
+[wiki](https://github.com/christophedlr-ia/Dungeon-Generator/wiki/Bibliotheques). Un dossier
+`build` configuré quand elles étaient encore dans `libs/` est à recréer.
+
+## Autres éditeurs
+
+[Dungeon-Furniture](https://github.com/christophedlr-ia/Dungeon-Furniture) meuble et décore les
+donjons exportés, dans leur couche `furniture`, sans toucher à leur structure.
 
 ## Commandes
 
@@ -135,4 +151,4 @@ teste seule, et sera déplacée dans son propre dépôt une fois stabilisée.
 ## Licences
 
 - Code : voir [LICENSE](LICENSE).
-- Polices *Pirata One* et *Almendra* : SIL Open Font License 1.1, voir [libs/ui/assets/fonts](libs/ui/assets/fonts).
+- Polices *Pirata One* et *Almendra* : SIL Open Font License 1.1, voir [Dungeon-UI](https://github.com/christophedlr-ia/Dungeon-UI/tree/main/assets/fonts).

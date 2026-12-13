@@ -38,17 +38,15 @@ else()
 endif()
 
 # --- Shared libraries ---------------------------------------------------------
+# Each in its own repository, tested there: see cmake/DungeonLibs.cmake to use
+# local checkouts instead (-DDG_LIBS_DIR=..).
+include(cmake/DungeonLibs.cmake)
+dg_use_library(Core v0.1.0)
+dg_use_library(Algo v0.2.0)
+dg_use_library(Map v0.2.0)
+dg_use_library(Render v0.2.0)
+dg_use_library(UI v0.2.0)
 enable_testing()
-set(DG_CORE_TESTS ON CACHE BOOL "Build the tests of dungeon-core")
-add_subdirectory(libs/core)
-set(DG_ALGO_TESTS ON CACHE BOOL "Build the tests of dungeon-algo")
-add_subdirectory(libs/algo)
-set(DG_MAP_TESTS ON CACHE BOOL "Build the tests of dungeon-map")
-add_subdirectory(libs/map)
-set(DG_RENDER_TESTS ON CACHE BOOL "Build the tests of dungeon-render")
-add_subdirectory(libs/render)
-set(DG_UI_TESTS ON CACHE BOOL "Build the tests of dungeon-ui")
-add_subdirectory(libs/ui)
 
 # --- Generation library (no SFML dependency) ----------------------------------
 file(GLOB DG_GEN_SOURCES CONFIGURE_DEPENDS
